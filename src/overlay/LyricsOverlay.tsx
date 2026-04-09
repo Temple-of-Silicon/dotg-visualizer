@@ -73,10 +73,14 @@ export function LyricsOverlay({ lyrics }: LyricsOverlayProps) {
           fontFamily: "'Fraunces', serif",
           fontVariationSettings: "'WONK' 1, 'SOFT' 100",
           fontWeight: 300,
-          fontSize: 'clamp(1.5rem, 4vw, 3rem)',
+          fontSize: 'clamp(2rem, 5vw, 4rem)',
           color: '#f0e6d3',
-          textShadow: '0 0 40px rgba(196, 149, 106, 0.3)',
-          letterSpacing: '0.05em',
+          textShadow:
+            '0 0 20px rgba(196, 149, 106, 0.6), ' +
+            '0 0 60px rgba(196, 149, 106, 0.3), ' +
+            '0 0 120px rgba(160, 100, 60, 0.15), ' +
+            '0 2px 4px rgba(0, 0, 0, 0.8)',
+          letterSpacing: '0.08em',
         }}
       >
         {lyric.text}
