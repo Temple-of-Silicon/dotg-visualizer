@@ -113,7 +113,7 @@ function Visualizer() {
         style={{
           width: '100vw',
           height: '100vh',
-          background: '#0a0a0a',
+          background: '#1a1a2e',
           display: 'flex',
           flexDirection: 'column',
           alignItems: 'center',
@@ -129,7 +129,7 @@ function Visualizer() {
             fontVariationSettings: "'WONK' 1, 'SOFT' 100",
             fontWeight: 300,
             fontSize: '2rem',
-            color: '#f0e6d3',
+            color: '#e0d8f0',
           }}
         >
           Daughter of the Goddess
@@ -138,7 +138,7 @@ function Visualizer() {
           style={{
             fontFamily: "'Commit Mono', monospace",
             fontSize: '0.75rem',
-            color: '#5a4a35',
+            color: '#4a4464',
             letterSpacing: '0.15em',
             textTransform: 'uppercase' as const,
           }}

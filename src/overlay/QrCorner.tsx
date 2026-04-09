@@ -30,7 +30,7 @@ export function QrCorner({ subLevel }: QrCornerProps) {
     for (let row = 0; row < modules; row++) {
       for (let col = 0; col < modules; col++) {
         if (qr.isDark(row, col)) {
-          ctx.fillStyle = 'rgba(224, 216, 204, 0.9)';
+          ctx.fillStyle = 'rgba(74, 68, 100, 0.9)';
           ctx.fillRect(col * cellSize, row * cellSize, cellSize, cellSize);
         }
       }

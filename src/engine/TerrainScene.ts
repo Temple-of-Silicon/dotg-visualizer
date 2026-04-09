@@ -55,10 +55,10 @@ export class TerrainScene {
   private terrainMaterial: THREE.MeshStandardNodeMaterial | null = null;
   waterMaterial: THREE.MeshPhysicalMaterial | null = null;
 
-  // Palette uniforms
-  private colorA = uniform(color('#9a7aba'));
-  private colorB = uniform(color('#2a1040'));
-  private colorC = uniform(color('#d0c0e0'));
+  // Palette uniforms — Aqua / Pink / Violet
+  private colorA = uniform(color('#C478FF'));  // violet — main terrain
+  private colorB = uniform(color('#1a1a2e'));  // dark bg — valleys
+  private colorC = uniform(color('#FF78E1'));  // pink — peaks/highlights
 
   constructor(container: HTMLElement) {
     this.clock = new THREE.Clock();
@@ -75,7 +75,7 @@ export class TerrainScene {
 
     // Scene
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(0x0a0a0a);
+    this.scene.background = new THREE.Color('#1a1a2e');
 
     // Lighting
     const directionalLight = new THREE.DirectionalLight('#ffffff', 2);
@@ -91,7 +91,7 @@ export class TerrainScene {
     directionalLight.shadow.normalBias = 0.05;
     this.scene.add(directionalLight);
 
-    const ambientLight = new THREE.AmbientLight('#443355', 0.6);
+    const ambientLight = new THREE.AmbientLight('#2a2a4e', 0.8);
     this.scene.add(ambientLight);
 
     // Build terrain
@@ -122,7 +122,7 @@ export class TerrainScene {
     const material = new THREE.MeshStandardNodeMaterial({
       metalness: this.metalness,
       roughness: this.roughness,
-      color: '#9a7aba',
+      color: '#C478FF',
     });
     this.terrainMaterial = material;
 
@@ -232,7 +232,7 @@ export class TerrainScene {
       transmission: 0.8,
       roughness: 0.3,
       ior: 1.333,
-      color: '#1a0a2a',
+      color: '#1a1a2e',
       thickness: 0.5,
     });
     this.waterMaterial = waterMat;
@@ -269,10 +269,8 @@ export class TerrainScene {
     this.offset.value.x = t * this.scrollSpeedX;
     this.offset.value.y = t * this.scrollSpeedY;
 
-    // Top-down chladni plate view — gentle rotation around Y
-    this.camera.position.x = Math.sin(t * this.orbitSpeed) * 0.5;
-    this.camera.position.z = Math.cos(t * this.orbitSpeed) * 0.5;
-    this.camera.position.y = this.cameraHeight;
+    // Top-down chladni plate view — fixed, no orbit
+    this.camera.position.set(0, this.cameraHeight, 0.001); // tiny z offset to avoid gimbal lock
     this.camera.lookAt(0, 0, 0);
 
     // Update material params that DialKit might have changed

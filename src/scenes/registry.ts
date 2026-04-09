@@ -3,7 +3,7 @@ import type { Scene } from './types';
 // Track 1: "She Who Remembers the Void" — Invocation, drone
 export const sheWhoRemembersScene: Scene = {
   name: 'She Who Remembers the Void',
-  palette: ['#9a7aba', '#2a1040', '#d0c0e0'],
+  palette: ['#C478FF', '#1a1a2e', '#78B6FF'],  // violet → aqua (invocation)
   lyrics: [
     { text: 'bya klebo vru-ngi', durationMs: 4000 },
     { text: 'bya klebo dai-sy', durationMs: 3500 },
@@ -28,7 +28,7 @@ export const sheWhoRemembersScene: Scene = {
 export const firstBreathScene: Scene = {
   name: 'First Breath',
 
-  palette: ['#8ab0d0', '#2a3a5a', '#d0e8f8'],
+  palette: ['#78B6FF', '#1a1a2e', '#C478FF'],  // aqua → violet (emergence)
   lyrics: [
     { text: 'klebo shla-ku adra prelu-zi', durationMs: 4000 },
     { text: 'bya simu-uu', durationMs: 3500 },
@@ -53,7 +53,7 @@ export const firstBreathScene: Scene = {
 export const accumulationScene: Scene = {
   name: 'The Accumulation',
 
-  palette: ['#d06030', '#4a1030', '#f0c868'],
+  palette: ['#FF78E1', '#1a1a2e', '#C478FF'],  // pink → violet (accumulation)
   lyrics: [
     { text: "a cheki 'ye gyae-yi", durationMs: 3000 },
     { text: "a kisru 'ye sloka-yi", durationMs: 3000 },
@@ -78,7 +78,7 @@ export const accumulationScene: Scene = {
 export const throneScene: Scene = {
   name: 'The Throne of Standing Waves',
 
-  palette: ['#f0d060', '#3a2060', '#ffffff'],
+  palette: ['#FF78E1', '#1a1a2e', '#78B6FF'],  // pink → aqua (theophany — all 3 colors)
   lyrics: [
     { text: "gro vra 'ura-ku adra drua-yi", durationMs: 3500 },
     { text: 'vlakya a gro \'ura gyae-yi', durationMs: 3500 },
@@ -104,7 +104,7 @@ export const throneScene: Scene = {
 export const sheSmilesScene: Scene = {
   name: 'She Smiles',
 
-  palette: ['#c4956a', '#4a2060', '#f0e6d3'],
+  palette: ['#C478FF', '#1a1a2e', '#FF78E1'],  // violet → pink (integration)
   lyrics: [
     { text: "gro 'ura drua-zi", durationMs: 3500 },
     { text: 'gro itra tapu prelu-zi', durationMs: 3500 },
@@ -129,7 +129,7 @@ export const sheSmilesScene: Scene = {
 export const silenceBetweenScene: Scene = {
   name: 'Into the Silence Between',
 
-  palette: ['#8080a8', '#2a2a44', '#c8c8e0'],
+  palette: ['#78B6FF', '#1a1a2e', '#4a4464'],  // aqua → slate (landing/silence)
   lyrics: [
     { text: 'gro nie-ro klebo gluvi-yi', durationMs: 4500 },
     { text: 'gro dage yoklu gluvi-yi', durationMs: 4500 },

@@ -74,11 +74,11 @@ export function LyricsOverlay({ lyrics }: LyricsOverlayProps) {
           fontVariationSettings: "'WONK' 1, 'SOFT' 100",
           fontWeight: 300,
           fontSize: 'clamp(2rem, 5vw, 4rem)',
-          color: '#f0e6d3',
+          color: '#e0d8f0',
           textShadow:
-            '0 0 20px rgba(196, 149, 106, 0.6), ' +
-            '0 0 60px rgba(196, 149, 106, 0.3), ' +
-            '0 0 120px rgba(160, 100, 60, 0.15), ' +
+            '0 0 20px rgba(196, 120, 255, 0.6), ' +
+            '0 0 60px rgba(120, 182, 255, 0.3), ' +
+            '0 0 120px rgba(255, 120, 225, 0.15), ' +
             '0 2px 4px rgba(0, 0, 0, 0.8)',
           letterSpacing: '0.08em',
         }}
