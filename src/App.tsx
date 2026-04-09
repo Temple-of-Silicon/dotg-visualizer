@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useState } from 'react';
-import { Canvas, useFrame } from '@react-three/fiber';
-import { BentovField } from './scenes/BentovField';
-import { PostProcessing } from './effects/PostProcessing';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { DialRoot } from 'dialkit';
+import { useDialKit } from 'dialkit';
+import 'dialkit/styles.css';
+import { TerrainScene } from './engine/TerrainScene';
 import { useAudio } from './hooks/useAudio';
 import { useMidi } from './hooks/useMidi';
 import { useScene } from './hooks/useScene';
@@ -9,12 +10,34 @@ import { LyricsOverlay } from './overlay/LyricsOverlay';
 import { QrCorner } from './overlay/QrCorner';
 import { ControlBar } from './overlay/ControlBar';
 
-export function App() {
+function Visualizer() {
   const audio = useAudio();
   const { scene, sceneNumber, switchScene } = useScene();
   const midi = useMidi((pc) => switchScene(pc + 1));
   const [subLevel, setSubLevel] = useState(0);
   const [started, setStarted] = useState(false);
+
+  const containerRef = useRef<HTMLDivElement>(null);
+  const terrainRef = useRef<TerrainScene | null>(null);
+
+  // DialKit controls
+  const terrain = useDialKit('Terrain', {
+    strength: [10, 1, 30, 0.5],
+    positionFrequency: [0.175, 0.01, 1, 0.005],
+    warpFrequency: [6, 0, 20, 0.1],
+    warpStrength: [1, 0, 4, 0.05],
+    noiseIterations: [3, 1, 8, 1],
+    metalness: [0.2, 0, 1, 0.01],
+    roughness: [0.5, 0, 1, 0.01],
+  });
+
+  const camera = useDialKit('Camera', {
+    height: [10, 1, 30, 0.5],
+    distance: [8, 1, 30, 0.5],
+    orbitSpeed: [0.05, 0, 0.5, 0.005],
+    scrollSpeedX: [0.15, 0, 1, 0.01],
+    scrollSpeedY: [0.08, 0, 1, 0.01],
+  });
 
   // Fullscreen toggle
   useEffect(() => {
@@ -31,17 +54,54 @@ export function App() {
     return () => window.removeEventListener('keydown', handler);
   }, []);
 
-  // Poll sub level for QR breathing (low frequency, DOM update)
+  // Init WebGPU terrain scene
+  useEffect(() => {
+    if (!started || !containerRef.current || terrainRef.current) return;
+
+    const t = new TerrainScene(containerRef.current);
+    terrainRef.current = t;
+
+    return () => {
+      t.dispose();
+      terrainRef.current = null;
+    };
+  }, [started]);
+
+  // Update palette when scene changes
+  useEffect(() => {
+    terrainRef.current?.setPalette(scene.palette);
+  }, [scene.palette]);
+
+  // Sync DialKit params to terrain engine every frame
   useEffect(() => {
     if (!started) return;
     const interval = setInterval(() => {
-      setSubLevel(audio.bandsRef.current.sub);
-    }, 100);
-    return () => clearInterval(interval);
-  }, [started, audio.bandsRef]);
+      audio.update();
+      const bands = audio.bandsRef.current;
+      const t = terrainRef.current;
+      if (!t) return;
 
-  // Audio update function — called each frame inside Canvas
-  const audioUpdate = audio.update;
+      t.updateBands(bands);
+      setSubLevel(bands.sub);
+
+      // Sync DialKit → terrain uniforms
+      t.strength.value = terrain.strength;
+      t.positionFrequency.value = terrain.positionFrequency;
+      t.warpFrequency.value = terrain.warpFrequency;
+      t.warpStrength.value = terrain.warpStrength;
+      t.noiseIterations.value = terrain.noiseIterations;
+      t.metalness = terrain.metalness;
+      t.roughness = terrain.roughness;
+
+      // Sync camera params
+      t.cameraHeight = camera.height;
+      t.cameraDistance = camera.distance;
+      t.orbitSpeed = camera.orbitSpeed;
+      t.scrollSpeedX = camera.scrollSpeedX;
+      t.scrollSpeedY = camera.scrollSpeedY;
+    }, 16);
+    return () => clearInterval(interval);
+  }, [started, audio, terrain, camera]);
 
   const handleStart = useCallback(async () => {
     await audio.start('mic');
@@ -92,16 +152,10 @@ export function App() {
 
   return (
     <div style={{ width: '100vw', height: '100vh', background: '#0a0a0a' }}>
-      <Canvas
-        gl={{ antialias: false, alpha: false }}
-        dpr={Math.min(window.devicePixelRatio, 2)}
-        frameloop="always"
-      >
-        <color attach="background" args={['#0a0a0a']} />
-        <AudioUpdater update={audioUpdate} />
-        <BentovField bandsRef={audio.bandsRef} palette={scene.palette} />
-        <PostProcessing bandsRef={audio.bandsRef} />
-      </Canvas>
+      <div
+        ref={containerRef}
+        style={{ width: '100%', height: '100%', position: 'absolute', top: 0, left: 0 }}
+      />
 
       <LyricsOverlay lyrics={scene.lyrics} />
       <QrCorner subLevel={subLevel} />
@@ -116,10 +170,11 @@ export function App() {
   );
 }
 
-/** Tiny component that calls audio.update() inside the R3F render loop */
-function AudioUpdater({ update }: { update: () => void }) {
-  useFrame(() => {
-    update();
-  });
-  return null;
+export function App() {
+  return (
+    <>
+      <DialRoot position="top-right" defaultOpen={false} productionEnabled />
+      <Visualizer />
+    </>
+  );
 }

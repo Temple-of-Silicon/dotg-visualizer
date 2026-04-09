@@ -12,6 +12,8 @@
     "@react-three/drei": "^10",
     "@react-three/fiber": "^9",
     "@react-three/postprocessing": "^3.0.4",
+    "dialkit": "^1.2.0",
+    "motion": "^12.38.0",
     "postprocessing": "^6.39.0",
     "qrcode-generator": "^1.4.4",
     "react": "^19",

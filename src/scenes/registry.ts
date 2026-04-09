@@ -1,10 +1,8 @@
 import type { Scene } from './types';
-import bentovFrag from '../shaders/bentov-field.frag?raw';
 
 // Track 1: "She Who Remembers the Void" — Invocation, drone
 export const sheWhoRemembersScene: Scene = {
   name: 'She Who Remembers the Void',
-  shader: bentovFrag,
   palette: ['#9a7aba', '#2a1040', '#d0c0e0'],
   lyrics: [
     { text: 'bya klebo vru-ngi', durationMs: 4000 },
@@ -29,7 +27,7 @@ export const sheWhoRemembersScene: Scene = {
 // Track 2: "First Breath" — Emergence, 70-80 BPM
 export const firstBreathScene: Scene = {
   name: 'First Breath',
-  shader: bentovFrag,
+
   palette: ['#8ab0d0', '#2a3a5a', '#d0e8f8'],
   lyrics: [
     { text: 'klebo shla-ku adra prelu-zi', durationMs: 4000 },
@@ -54,7 +52,7 @@ export const firstBreathScene: Scene = {
 // Track 3: "The Accumulation" — 100-120 BPM, building
 export const accumulationScene: Scene = {
   name: 'The Accumulation',
-  shader: bentovFrag,
+
   palette: ['#d06030', '#4a1030', '#f0c868'],
   lyrics: [
     { text: "a cheki 'ye gyae-yi", durationMs: 3000 },
@@ -79,7 +77,7 @@ export const accumulationScene: Scene = {
 // Track 4: "The Throne of Standing Waves" — Theophany, 120-130 BPM
 export const throneScene: Scene = {
   name: 'The Throne of Standing Waves',
-  shader: bentovFrag,
+
   palette: ['#f0d060', '#3a2060', '#ffffff'],
   lyrics: [
     { text: "gro vra 'ura-ku adra drua-yi", durationMs: 3500 },
@@ -105,7 +103,7 @@ export const throneScene: Scene = {
 // Track 5: "She Smiles" — Integration, 85-95 BPM
 export const sheSmilesScene: Scene = {
   name: 'She Smiles',
-  shader: bentovFrag,
+
   palette: ['#c4956a', '#4a2060', '#f0e6d3'],
   lyrics: [
     { text: "gro 'ura drua-zi", durationMs: 3500 },
@@ -130,7 +128,7 @@ export const sheSmilesScene: Scene = {
 // Track 6: "Into the Silence Between" — Landing, drone
 export const silenceBetweenScene: Scene = {
   name: 'Into the Silence Between',
-  shader: bentovFrag,
+
   palette: ['#8080a8', '#2a2a44', '#c8c8e0'],
   lyrics: [
     { text: 'gro nie-ro klebo gluvi-yi', durationMs: 4500 },
