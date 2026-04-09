@@ -5,18 +5,21 @@ import {
   dot,
   float,
   transformNormalToView,
+  luminance,
   positionLocal,
   time,
   Fn,
+  pass,
   uniform,
   varying,
   vec2,
   vec3,
-  abs,
+  vec4,
   length,
   mix,
   smoothstep,
 } from "three/tsl";
+import { bloom } from "three/addons/tsl/display/BloomNode.js";
 import type { Bands } from "../audio/bands";
 
 export class TerrainScene {
@@ -58,6 +61,13 @@ export class TerrainScene {
   metalness = 0.2;
   roughness = 0.5;
   private terrainMaterial: THREE.MeshStandardNodeMaterial | null = null;
+
+  // Bloom params (exposed for DialKit)
+  bloomStrength = uniform(0.4);
+  bloomThreshold = uniform(0.1);
+  bloomRadius = uniform(0.85);
+
+  private postProcessing: THREE.PostProcessing | null = null;
 
   constructor(container: HTMLElement) {
     this.clock = new THREE.Clock();
@@ -104,6 +114,29 @@ export class TerrainScene {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.setSize(container.clientWidth, container.clientHeight);
     container.appendChild(this.renderer.domElement);
+
+    // Post-processing: bloom with firefly suppression
+    this.postProcessing = new THREE.PostProcessing(this.renderer);
+    const scenePass = pass(this.scene, this.camera);
+    const sceneColor = scenePass.getTextureNode("output");
+
+    // Soft-clamp brightness before bloom to kill specular fireflies.
+    // Any pixel brighter than 1.0 luminance gets scaled down smoothly.
+    const clampedInput = Fn(() => {
+      const c = sceneColor.toVar();
+      const lum = luminance(c.rgb);
+      const scale = float(1).div(lum.max(1));
+      c.assign(vec4(c.rgb.mul(scale), c.a));
+      return c;
+    })();
+
+    const bloomPass = bloom(clampedInput);
+    bloomPass.threshold = this.bloomThreshold;
+    bloomPass.strength = this.bloomStrength;
+    bloomPass.radius = this.bloomRadius;
+    bloomPass.smoothWidth.value = 0.3;
+
+    this.postProcessing.outputNode = sceneColor.add(bloomPass);
 
     // Resize handler
     const onResize = () => {
@@ -257,7 +290,7 @@ export class TerrainScene {
       this.terrainMaterial.roughness = this.roughness;
     }
 
-    this.renderer.render(this.scene, this.camera);
+    this.postProcessing!.render();
   }
 
   dispose() {

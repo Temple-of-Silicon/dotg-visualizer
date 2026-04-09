@@ -52,6 +52,11 @@ function Visualizer() {
       scrollSpeedX: [0.15, 0, 1, 0.01],
       scrollSpeedY: [0.08, 0, 1, 0.01],
     },
+    bloom: {
+      strength: [0.4, 0, 3, 0.05],
+      threshold: [0.1, 0, 1, 0.01],
+      radius: [0.85, 0, 1, 0.01],
+    },
   });
 
   // Fullscreen toggle
@@ -127,6 +132,11 @@ function Visualizer() {
       t.cameraHeight = dial.camera.height;
       t.scrollSpeedX = dial.camera.scrollSpeedX;
       t.scrollSpeedY = dial.camera.scrollSpeedY;
+
+      // Bloom
+      t.bloomStrength.value = dial.bloom.strength;
+      t.bloomThreshold.value = dial.bloom.threshold;
+      t.bloomRadius.value = dial.bloom.radius;
     }, 16);
     return () => clearInterval(interval);
   }, [started, audio, dial]);
