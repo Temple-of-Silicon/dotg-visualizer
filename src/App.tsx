@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { DialRoot } from 'dialkit';
 import { useDialKit } from 'dialkit';
 import 'dialkit/styles.css';
-import { TerrainScene } from './engine/TerrainScene';
+import { PaletteScene } from './engine/PaletteScene';
 import { useAudio } from './hooks/useAudio';
 import { useMidi } from './hooks/useMidi';
 import { useScene } from './hooks/useScene';
@@ -15,27 +15,35 @@ function Visualizer() {
   const { scene, sceneNumber, switchScene } = useScene();
   const midi = useMidi((pc) => switchScene(pc + 1));
   const [subLevel, setSubLevel] = useState(0);
-  const [started, setStarted] = useState(false);
+  const [started, setStarted] = useState(true);
 
   const containerRef = useRef<HTMLDivElement>(null);
-  const terrainRef = useRef<TerrainScene | null>(null);
+  const sceneRef = useRef<PaletteScene | null>(null);
 
-  // DialKit controls — single panel
+  // DialKit controls
   const dial = useDialKit('DotG', {
-    terrain: {
-      strength: [10, 1, 30, 0.5],
-      positionFrequency: [0.175, 0.01, 1, 0.005],
-      warpFrequency: [6, 0, 20, 0.1],
-      warpStrength: [1, 0, 4, 0.05],
-      noiseIterations: [3, 1, 8, 1],
-      metalness: [0.2, 0, 1, 0.01],
-      roughness: [0.5, 0, 1, 0.01],
+    palette: {
+      brightnessR: [0.5, 0, 1, 0.01],
+      brightnessG: [0.5, 0, 1, 0.01],
+      brightnessB: [0.5, 0, 1, 0.01],
+      contrastR: [0.5, 0, 1, 0.01],
+      contrastG: [0.5, 0, 1, 0.01],
+      contrastB: [0.5, 0, 1, 0.01],
+      oscR: [1.0, 0, 4, 0.01],
+      oscG: [1.0, 0, 4, 0.01],
+      oscB: [1.0, 0, 4, 0.01],
+      phaseR: [0.0, 0, 1, 0.01],
+      phaseG: [0.33, 0, 1, 0.01],
+      phaseB: [0.67, 0, 1, 0.01],
     },
-    camera: {
-      height: [15, 3, 40, 0.5],
-      orbitSpeed: [0.05, 0, 0.5, 0.005],
-      scrollSpeedX: [0.15, 0, 1, 0.01],
-      scrollSpeedY: [0.08, 0, 1, 0.01],
+    pattern: {
+      waveScale: [30, 1, 100, 0.5],
+      waveSpeed: [-0.5, -5, 5, 0.05],
+      angleMod: [90, 0, 200, 1],
+      patternScale: [20, 1, 60, 0.5],
+      phaseSpeedR: [0.0, -1, 1, 0.005],
+      phaseSpeedG: [-0.125, -1, 1, 0.005],
+      phaseSpeedB: [0.125, -1, 1, 0.005],
     },
   });
 
@@ -54,50 +62,45 @@ function Visualizer() {
     return () => window.removeEventListener('keydown', handler);
   }, []);
 
-  // Init WebGPU terrain scene
+  // Init WebGPU scene
   useEffect(() => {
-    if (!started || !containerRef.current || terrainRef.current) return;
+    if (!started || !containerRef.current || sceneRef.current) return;
 
-    const t = new TerrainScene(containerRef.current);
-    terrainRef.current = t;
+    const s = new PaletteScene(containerRef.current);
+    sceneRef.current = s;
 
     return () => {
-      t.dispose();
-      terrainRef.current = null;
+      s.dispose();
+      sceneRef.current = null;
     };
   }, [started]);
 
-  // Update palette when scene changes
-  useEffect(() => {
-    terrainRef.current?.setPalette(scene.palette);
-  }, [scene.palette]);
-
-  // Sync DialKit params to terrain engine every frame
+  // Sync DialKit params every frame
   useEffect(() => {
     if (!started) return;
     const interval = setInterval(() => {
       audio.update();
       const bands = audio.bandsRef.current;
-      const t = terrainRef.current;
-      if (!t) return;
+      const s = sceneRef.current;
+      if (!s) return;
 
-      t.updateBands(bands);
+      s.updateBands(bands);
       setSubLevel(bands.sub);
 
-      // Sync DialKit → terrain uniforms
-      t.strength.value = dial.terrain.strength;
-      t.positionFrequency.value = dial.terrain.positionFrequency;
-      t.warpFrequency.value = dial.terrain.warpFrequency;
-      t.warpStrength.value = dial.terrain.warpStrength;
-      t.noiseIterations.value = dial.terrain.noiseIterations;
-      t.metalness = dial.terrain.metalness;
-      t.roughness = dial.terrain.roughness;
+      // Palette
+      s.brightness.value.set(dial.palette.brightnessR, dial.palette.brightnessG, dial.palette.brightnessB);
+      s.contrast.value.set(dial.palette.contrastR, dial.palette.contrastG, dial.palette.contrastB);
+      s.osc.value.set(dial.palette.oscR, dial.palette.oscG, dial.palette.oscB);
+      s.phase.value.set(dial.palette.phaseR, dial.palette.phaseG, dial.palette.phaseB);
 
-      // Sync camera params
-      t.cameraHeight = dial.camera.height;
-      t.orbitSpeed = dial.camera.orbitSpeed;
-      t.scrollSpeedX = dial.camera.scrollSpeedX;
-      t.scrollSpeedY = dial.camera.scrollSpeedY;
+      // Pattern
+      s.waveScale.value = dial.pattern.waveScale;
+      s.waveSpeed.value = dial.pattern.waveSpeed;
+      s.angleMod.value = dial.pattern.angleMod;
+      s.patternScale.value = dial.pattern.patternScale;
+      s.phaseSpeedR.value = dial.pattern.phaseSpeedR;
+      s.phaseSpeedG.value = dial.pattern.phaseSpeedG;
+      s.phaseSpeedB.value = dial.pattern.phaseSpeedB;
     }, 16);
     return () => clearInterval(interval);
   }, [started, audio, dial]);

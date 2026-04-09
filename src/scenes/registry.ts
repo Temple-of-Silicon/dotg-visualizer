@@ -1,9 +1,61 @@
-import type { Scene } from './types';
+import type { CosinePalette, Scene } from './types';
+
+// ── Cosine palettes: color(t) = a + b·cos(2π(c·t + d)) ──
+// t=0 is valleys (dark), t=1 is peaks (bright)
+// Each scene uses the DotG brand triad: violet, pink, aqua
+
+const palInvocation: CosinePalette = {
+  // violet → aqua sweep (IQ style: full range, phase-shifted)
+  a: [0.5, 0.5, 0.5],
+  b: [0.5, 0.5, 0.5],
+  c: [1.0, 0.7, 0.4],
+  d: [0.80, 0.90, 0.30],
+};
+
+const palEmergence: CosinePalette = {
+  // aqua → violet (cool emergence)
+  a: [0.5, 0.5, 0.5],
+  b: [0.5, 0.5, 0.5],
+  c: [1.0, 1.0, 1.0],
+  d: [0.00, 0.10, 0.20],
+};
+
+const palAccumulation: CosinePalette = {
+  // pink → violet (hot, building)
+  a: [0.5, 0.5, 0.5],
+  b: [0.5, 0.5, 0.5],
+  c: [1.0, 1.0, 1.0],
+  d: [0.30, 0.20, 0.20],
+};
+
+const palTheophany: CosinePalette = {
+  // all 3 brand colors — maximum spectral sweep
+  a: [0.5, 0.5, 0.5],
+  b: [0.5, 0.5, 0.5],
+  c: [1.0, 1.0, 1.0],
+  d: [0.00, 0.33, 0.67],
+};
+
+const palIntegration: CosinePalette = {
+  // violet → pink (soft, resolved)
+  a: [0.8, 0.5, 0.4],
+  b: [0.2, 0.4, 0.2],
+  c: [2.0, 1.0, 1.0],
+  d: [0.00, 0.25, 0.25],
+};
+
+const palSilence: CosinePalette = {
+  // muted aqua → slate (cooling, sparse)
+  a: [0.5, 0.5, 0.5],
+  b: [0.5, 0.5, 0.5],
+  c: [2.0, 1.0, 0.0],
+  d: [0.50, 0.20, 0.25],
+};
 
 // Track 1: "She Who Remembers the Void" — Invocation, drone
 export const sheWhoRemembersScene: Scene = {
   name: 'She Who Remembers the Void',
-  palette: ['#C478FF', '#1a1a2e', '#78B6FF'],  // violet → aqua (invocation)
+  palette: palInvocation,
   lyrics: [
     { text: 'bya klebo vru-ngi', durationMs: 4000 },
     { text: 'bya klebo dai-sy', durationMs: 3500 },
@@ -28,7 +80,7 @@ export const sheWhoRemembersScene: Scene = {
 export const firstBreathScene: Scene = {
   name: 'First Breath',
 
-  palette: ['#78B6FF', '#1a1a2e', '#C478FF'],  // aqua → violet (emergence)
+  palette: palEmergence,
   lyrics: [
     { text: 'klebo shla-ku adra prelu-zi', durationMs: 4000 },
     { text: 'bya simu-uu', durationMs: 3500 },
@@ -53,7 +105,7 @@ export const firstBreathScene: Scene = {
 export const accumulationScene: Scene = {
   name: 'The Accumulation',
 
-  palette: ['#FF78E1', '#1a1a2e', '#C478FF'],  // pink → violet (accumulation)
+  palette: palAccumulation,
   lyrics: [
     { text: "a cheki 'ye gyae-yi", durationMs: 3000 },
     { text: "a kisru 'ye sloka-yi", durationMs: 3000 },
@@ -78,7 +130,7 @@ export const accumulationScene: Scene = {
 export const throneScene: Scene = {
   name: 'The Throne of Standing Waves',
 
-  palette: ['#FF78E1', '#1a1a2e', '#78B6FF'],  // pink → aqua (theophany — all 3 colors)
+  palette: palTheophany,
   lyrics: [
     { text: "gro vra 'ura-ku adra drua-yi", durationMs: 3500 },
     { text: 'vlakya a gro \'ura gyae-yi', durationMs: 3500 },
@@ -104,7 +156,7 @@ export const throneScene: Scene = {
 export const sheSmilesScene: Scene = {
   name: 'She Smiles',
 
-  palette: ['#C478FF', '#1a1a2e', '#FF78E1'],  // violet → pink (integration)
+  palette: palIntegration,
   lyrics: [
     { text: "gro 'ura drua-zi", durationMs: 3500 },
     { text: 'gro itra tapu prelu-zi', durationMs: 3500 },
@@ -129,7 +181,7 @@ export const sheSmilesScene: Scene = {
 export const silenceBetweenScene: Scene = {
   name: 'Into the Silence Between',
 
-  palette: ['#78B6FF', '#1a1a2e', '#4a4464'],  // aqua → slate (landing/silence)
+  palette: palSilence,
   lyrics: [
     { text: 'gro nie-ro klebo gluvi-yi', durationMs: 4500 },
     { text: 'gro dage yoklu gluvi-yi', durationMs: 4500 },

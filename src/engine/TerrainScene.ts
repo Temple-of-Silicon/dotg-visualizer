@@ -1,7 +1,6 @@
 import * as THREE from 'three/webgpu';
 import {
   mx_noise_float,
-  color,
   cross,
   dot,
   float,
@@ -19,6 +18,7 @@ import {
   smoothstep,
 } from 'three/tsl';
 import type { Bands } from '../audio/bands';
+import type { CosinePalette } from '../scenes/types';
 
 export class TerrainScene {
   renderer: THREE.WebGPURenderer;
@@ -55,10 +55,11 @@ export class TerrainScene {
   private terrainMaterial: THREE.MeshStandardNodeMaterial | null = null;
   waterMaterial: THREE.MeshPhysicalMaterial | null = null;
 
-  // Palette uniforms — Aqua / Pink / Violet
-  private colorA = uniform(color('#C478FF'));  // violet — main terrain
-  private colorB = uniform(color('#1a1a2e'));  // dark bg — valleys
-  private colorC = uniform(color('#FF78E1'));  // pink — peaks/highlights
+  // Cosine palette uniforms: color(t) = a + b * cos(2π(c·t + d))
+  private palA = uniform(new THREE.Vector3(0.5, 0.5, 0.5));
+  private palB = uniform(new THREE.Vector3(0.5, 0.5, 0.5));
+  private palC = uniform(new THREE.Vector3(1.0, 0.7, 0.4));
+  private palD = uniform(new THREE.Vector3(0.80, 0.90, 0.30));
 
   constructor(container: HTMLElement) {
     this.clock = new THREE.Clock();
@@ -191,27 +192,31 @@ export class TerrainScene {
 
     material.normalNode = transformNormalToView(vNormal);
 
-    // Color node — palette-based coloring by elevation and slope
+    // Cosine palette: color(t) = a + b * cos(2π(c·t + d))
+    const cosinePalette = Fn(([t]: [any]) => {
+      const phase = this.palC.mul(t).add(this.palD).mul(Math.PI * 2);
+      const cosVec = vec3(
+        phase.x.cos(),
+        phase.y.cos(),
+        phase.z.cos()
+      );
+      return this.palA.add(this.palB.mul(cosVec));
+    });
+
+    // Color node — cosine palette driven by elevation
     material.colorNode = Fn(() => {
-      const finalColor = this.colorB.toVar();
+      // Normalize height: map absolute elevation to 0-1
+      const t = smoothstep(float(0.0), float(5.0), vPosition.y.abs());
+      const finalColor = cosinePalette(t).toVar();
 
-      // Low areas: color B (deep)
-      // Mid areas: color A (main)
-      const midMix = smoothstep(float(-0.5), float(0.5), vPosition.y);
-      finalColor.assign(mix(this.colorB, this.colorA, midMix));
-
-      // Peaks: color C (bright)
-      const peakMix = smoothstep(float(1.0), float(2.5), vPosition.y);
-      finalColor.assign(mix(finalColor, this.colorC, peakMix));
-
-      // Steep slopes: darken
+      // Subtle slope shading (not too aggressive from top-down view)
       const slope = dot(vNormal, vec3(0, 1, 0));
-      const slopeDarken = smoothstep(float(0.3), float(0.7), slope);
-      finalColor.assign(mix(this.colorB.mul(0.5), finalColor, slopeDarken));
+      const slopeDarken = smoothstep(float(0.0), float(0.5), slope);
+      finalColor.mulAssign(mix(float(0.6), float(1.0), slopeDarken));
 
-      // Energy glow on peaks
-      const glowMix = smoothstep(float(1.5), float(3.0), vPosition.y).mul(this.uEnergy);
-      finalColor.assign(mix(finalColor, this.colorC, glowMix));
+      // Energy glow: push peaks toward t=1 color
+      const glowMix = smoothstep(float(2.0), float(5.0), vPosition.y.abs()).mul(this.uEnergy);
+      finalColor.assign(mix(finalColor, cosinePalette(float(1)), glowMix));
 
       return finalColor;
     })();
@@ -256,10 +261,11 @@ export class TerrainScene {
   }
 
   /** Update scene palette from scene registry */
-  setPalette(palette: [string, string, string]) {
-    this.colorA.value.set(palette[0]);
-    this.colorB.value.set(palette[1]);
-    this.colorC.value.set(palette[2]);
+  setPalette(palette: CosinePalette) {
+    this.palA.value.set(...palette.a);
+    this.palB.value.set(...palette.b);
+    this.palC.value.set(...palette.c);
+    this.palD.value.set(...palette.d);
   }
 
   private animate() {
