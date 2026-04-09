@@ -63,14 +63,14 @@ export class TerrainScene {
   constructor(container: HTMLElement) {
     this.clock = new THREE.Clock();
 
-    // Camera — angled view looking at mirrored terrain
+    // Camera — top-down, chladni plate view
     this.camera = new THREE.PerspectiveCamera(
       35,
       container.clientWidth / container.clientHeight,
       0.1,
       100
     );
-    this.camera.position.set(0, 12, 8);
+    this.camera.position.set(0, 15, 0);
     this.camera.lookAt(0, 0, 0);
 
     // Scene
@@ -269,10 +269,10 @@ export class TerrainScene {
     this.offset.value.x = t * this.scrollSpeedX;
     this.offset.value.y = t * this.scrollSpeedY;
 
-    // Gentle camera orbit
-    this.camera.position.x = Math.sin(t * this.orbitSpeed) * this.cameraDistance * 0.3;
-    this.camera.position.z = this.cameraDistance + Math.cos(t * this.orbitSpeed) * 3;
-    this.camera.position.y = this.cameraHeight + Math.sin(t * 0.03) * 2;
+    // Top-down chladni plate view — gentle rotation around Y
+    this.camera.position.x = Math.sin(t * this.orbitSpeed) * 0.5;
+    this.camera.position.z = Math.cos(t * this.orbitSpeed) * 0.5;
+    this.camera.position.y = this.cameraHeight;
     this.camera.lookAt(0, 0, 0);
 
     // Update material params that DialKit might have changed

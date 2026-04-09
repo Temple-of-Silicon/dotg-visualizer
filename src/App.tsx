@@ -32,8 +32,7 @@ function Visualizer() {
       roughness: [0.5, 0, 1, 0.01],
     },
     camera: {
-      height: [10, 1, 30, 0.5],
-      distance: [8, 1, 30, 0.5],
+      height: [15, 3, 40, 0.5],
       orbitSpeed: [0.05, 0, 0.5, 0.005],
       scrollSpeedX: [0.15, 0, 1, 0.01],
       scrollSpeedY: [0.08, 0, 1, 0.01],
@@ -96,7 +95,6 @@ function Visualizer() {
 
       // Sync camera params
       t.cameraHeight = dial.camera.height;
-      t.cameraDistance = dial.camera.distance;
       t.orbitSpeed = dial.camera.orbitSpeed;
       t.scrollSpeedX = dial.camera.scrollSpeedX;
       t.scrollSpeedY = dial.camera.scrollSpeedY;
