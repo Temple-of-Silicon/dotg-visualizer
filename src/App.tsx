@@ -64,6 +64,21 @@ function Visualizer() {
       curvature: [0.04, 0, 0.15, 0.005],
       vignette: [0.4, 0, 2, 0.05],
     },
+    audioReact: {
+      subStrength: [8, 0, 20, 0.5],
+      bassStrength: [5, 0, 20, 0.5],
+      bassCamDip: [3, 0, 10, 0.5],
+      midWaveScale: [4, 0, 15, 0.5],
+      midPhaseB: [0.3, 0, 1, 0.05],
+      highAngleMod: [15, 0, 50, 1],
+      highPhaseR: [0.5, 0, 2, 0.05],
+      highScanlines: [0.1, 0, 0.3, 0.01],
+      presPhaseG: [0.4, 0, 2, 0.05],
+      presCrt: [0.2, 0, 1, 0.05],
+      energyContrast: [0.3, 0, 1, 0.05],
+      energyBloom: [0.6, 0, 2, 0.05],
+      energyScroll: [0.1, 0, 0.5, 0.01],
+    },
   });
 
   // Fullscreen toggle
@@ -81,12 +96,17 @@ function Visualizer() {
     return () => window.removeEventListener("keydown", handler);
   }, []);
 
-  // Init WebGPU terrain scene
+  // Init WebGPU terrain scene + auto-start audio
   useEffect(() => {
     if (!started || !containerRef.current || terrainRef.current) return;
 
     const t = new TerrainScene(containerRef.current);
     terrainRef.current = t;
+
+    // Auto-start mic since splash screen is bypassed
+    audio.start("mic").catch(() => {
+      /* user denied mic — visuals still work, just no reactivity */
+    });
 
     return () => {
       t.dispose();
@@ -106,16 +126,20 @@ function Visualizer() {
       t.updateBands(bands);
       setSubLevel(bands.sub);
 
-      // Palette
+      const { sub, bass, mid, high, presence, energy } = bands;
+
+      const ar = dial.audioReact;
+
+      // Palette — high freqs shimmer the phase speeds, energy boosts contrast
       t.palA.value.set(
         dial.palette.brightnessR,
         dial.palette.brightnessG,
         dial.palette.brightnessB,
       );
       t.palB.value.set(
-        dial.palette.contrastR,
-        dial.palette.contrastG,
-        dial.palette.contrastB,
+        dial.palette.contrastR + energy * ar.energyContrast,
+        dial.palette.contrastG + energy * ar.energyContrast,
+        dial.palette.contrastB + energy * ar.energyContrast,
       );
       t.palC.value.set(dial.palette.oscR, dial.palette.oscG, dial.palette.oscB);
       t.palD.value.set(
@@ -123,32 +147,33 @@ function Visualizer() {
         dial.palette.phaseG,
         dial.palette.phaseB,
       );
-      t.phaseSpeedR.value = dial.palette.phaseSpeedR;
-      t.phaseSpeedG.value = dial.palette.phaseSpeedG;
-      t.phaseSpeedB.value = dial.palette.phaseSpeedB;
+      t.phaseSpeedR.value = dial.palette.phaseSpeedR + high * ar.highPhaseR;
+      t.phaseSpeedG.value = dial.palette.phaseSpeedG + presence * ar.presPhaseG;
+      t.phaseSpeedB.value = dial.palette.phaseSpeedB + mid * ar.midPhaseB;
 
-      // Pattern
-      t.strength.value = dial.pattern.strength;
-      t.waveScale.value = dial.pattern.waveScale;
+      // Pattern — sub/bass pump strength, mid shifts the wave complexity
+      t.strength.value =
+        dial.pattern.strength + sub * ar.subStrength + bass * ar.bassStrength;
+      t.waveScale.value = dial.pattern.waveScale + mid * ar.midWaveScale;
       t.waveSpeed.value = dial.pattern.waveSpeed;
-      t.angleMod.value = dial.pattern.angleMod;
+      t.angleMod.value = dial.pattern.angleMod + high * ar.highAngleMod;
       t.metalness = dial.pattern.metalness;
       t.roughness = dial.pattern.roughness;
 
-      // Camera
-      t.cameraHeight = dial.camera.height;
-      t.scrollSpeedX = dial.camera.scrollSpeedX;
-      t.scrollSpeedY = dial.camera.scrollSpeedY;
+      // Camera — bass drops pull the camera closer
+      t.cameraHeight = dial.camera.height - bass * ar.bassCamDip;
+      t.scrollSpeedX = dial.camera.scrollSpeedX + energy * ar.energyScroll;
+      t.scrollSpeedY = dial.camera.scrollSpeedY + energy * ar.energyScroll;
 
-      // Bloom
-      t.bloomStrength.value = dial.bloom.strength;
+      // Bloom — energy drives glow
+      t.bloomStrength.value = dial.bloom.strength + energy * ar.energyBloom;
       t.bloomThreshold.value = dial.bloom.threshold;
       t.bloomRadius.value = dial.bloom.radius;
 
-      // CRT
-      t.crtIntensity.value = dial.crt.intensity;
+      // CRT — presence adds static texture
+      t.crtIntensity.value = dial.crt.intensity + presence * ar.presCrt;
       t.crtMaskSize.value = dial.crt.maskSize;
-      t.crtScanlines.value = dial.crt.scanlines;
+      t.crtScanlines.value = dial.crt.scanlines + high * ar.highScanlines;
       t.crtCurvature.value = dial.crt.curvature;
       t.crtVignette.value = dial.crt.vignette;
     }, 16);

@@ -247,13 +247,10 @@ export class TerrainScene {
       return d.add(theta.mul(theta).mul(theta).mul(0.25).mul(this.angleMod));
     });
 
-    // Height from d — sin wraps smoothly just like the cosine palette does
+    // Height from d — strength is already audio-modulated from App.tsx
     const terrainElevation = Fn(([position]: [any]) => {
       const d = computeD(position);
-      const audioStrength = this.strength
-        .add(this.uBass.mul(8))
-        .add(this.uSub.mul(5));
-      return wave(d).mul(audioStrength).mul(0.1);
+      return wave(d).mul(this.strength).mul(0.1);
     });
 
     // Position node — displace Y by elevation
