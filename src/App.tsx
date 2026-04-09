@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Canvas, useFrame } from '@react-three/fiber';
 import { BentovField } from './scenes/BentovField';
+import { PostProcessing } from './effects/PostProcessing';
 import { useAudio } from './hooks/useAudio';
 import { useMidi } from './hooks/useMidi';
 import { useScene } from './hooks/useScene';
@@ -99,6 +100,7 @@ export function App() {
         <color attach="background" args={['#0a0a0a']} />
         <AudioUpdater update={audioUpdate} />
         <BentovField bandsRef={audio.bandsRef} palette={scene.palette} />
+        <PostProcessing bandsRef={audio.bandsRef} />
       </Canvas>
 
       <LyricsOverlay lyrics={scene.lyrics} />

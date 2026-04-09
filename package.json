@@ -11,6 +11,8 @@
   "dependencies": {
     "@react-three/drei": "^10",
     "@react-three/fiber": "^9",
+    "@react-three/postprocessing": "^3.0.4",
+    "postprocessing": "^6.39.0",
     "qrcode-generator": "^1.4.4",
     "react": "^19",
     "react-dom": "^19",
