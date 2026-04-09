@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { DialRoot } from 'dialkit';
 import { useDialKit } from 'dialkit';
 import 'dialkit/styles.css';
-import { PaletteScene } from './engine/PaletteScene';
+import { TerrainScene } from './engine/TerrainScene';
 import { useAudio } from './hooks/useAudio';
 import { useMidi } from './hooks/useMidi';
 import { useScene } from './hooks/useScene';
@@ -18,32 +18,39 @@ function Visualizer() {
   const [started, setStarted] = useState(true);
 
   const containerRef = useRef<HTMLDivElement>(null);
-  const sceneRef = useRef<PaletteScene | null>(null);
+  const terrainRef = useRef<TerrainScene | null>(null);
 
   // DialKit controls
   const dial = useDialKit('DotG', {
     palette: {
-      brightnessR: [0.5, 0, 1, 0.01],
-      brightnessG: [0.5, 0, 1, 0.01],
-      brightnessB: [0.5, 0, 1, 0.01],
-      contrastR: [0.5, 0, 1, 0.01],
-      contrastG: [0.5, 0, 1, 0.01],
-      contrastB: [0.5, 0, 1, 0.01],
-      oscR: [1.0, 0, 4, 0.01],
-      oscG: [1.0, 0, 4, 0.01],
-      oscB: [1.0, 0, 4, 0.01],
-      phaseR: [0.0, 0, 1, 0.01],
-      phaseG: [0.33, 0, 1, 0.01],
-      phaseB: [0.67, 0, 1, 0.01],
-    },
-    pattern: {
-      waveScale: [30, 1, 100, 0.5],
-      waveSpeed: [-0.5, -5, 5, 0.05],
-      angleMod: [90, 0, 200, 1],
-      patternScale: [20, 1, 60, 0.5],
+      aR: [0.5, 0, 1, 0.01],
+      aG: [0.5, 0, 1, 0.01],
+      aB: [0.5, 0, 1, 0.01],
+      bR: [0.5, 0, 1, 0.01],
+      bG: [0.5, 0, 1, 0.01],
+      bB: [0.5, 0, 1, 0.01],
+      cR: [1.0, 0, 4, 0.01],
+      cG: [0.7, 0, 4, 0.01],
+      cB: [0.4, 0, 4, 0.01],
+      dR: [0.80, 0, 1, 0.01],
+      dG: [0.90, 0, 1, 0.01],
+      dB: [0.30, 0, 1, 0.01],
       phaseSpeedR: [0.0, -1, 1, 0.005],
       phaseSpeedG: [-0.125, -1, 1, 0.005],
       phaseSpeedB: [0.125, -1, 1, 0.005],
+    },
+    pattern: {
+      strength: [10, 1, 30, 0.5],
+      waveScale: [6, 1, 40, 0.5],
+      waveSpeed: [-0.5, -5, 5, 0.05],
+      angleMod: [8, 0, 60, 0.5],
+      metalness: [0.2, 0, 1, 0.01],
+      roughness: [0.5, 0, 1, 0.01],
+    },
+    camera: {
+      height: [15, 3, 40, 0.5],
+      scrollSpeedX: [0.15, 0, 1, 0.01],
+      scrollSpeedY: [0.08, 0, 1, 0.01],
     },
   });
 
@@ -62,16 +69,16 @@ function Visualizer() {
     return () => window.removeEventListener('keydown', handler);
   }, []);
 
-  // Init WebGPU scene
+  // Init WebGPU terrain scene
   useEffect(() => {
-    if (!started || !containerRef.current || sceneRef.current) return;
+    if (!started || !containerRef.current || terrainRef.current) return;
 
-    const s = new PaletteScene(containerRef.current);
-    sceneRef.current = s;
+    const t = new TerrainScene(containerRef.current);
+    terrainRef.current = t;
 
     return () => {
-      s.dispose();
-      sceneRef.current = null;
+      t.dispose();
+      terrainRef.current = null;
     };
   }, [started]);
 
@@ -81,26 +88,33 @@ function Visualizer() {
     const interval = setInterval(() => {
       audio.update();
       const bands = audio.bandsRef.current;
-      const s = sceneRef.current;
-      if (!s) return;
+      const t = terrainRef.current;
+      if (!t) return;
 
-      s.updateBands(bands);
+      t.updateBands(bands);
       setSubLevel(bands.sub);
 
       // Palette
-      s.brightness.value.set(dial.palette.brightnessR, dial.palette.brightnessG, dial.palette.brightnessB);
-      s.contrast.value.set(dial.palette.contrastR, dial.palette.contrastG, dial.palette.contrastB);
-      s.osc.value.set(dial.palette.oscR, dial.palette.oscG, dial.palette.oscB);
-      s.phase.value.set(dial.palette.phaseR, dial.palette.phaseG, dial.palette.phaseB);
+      t.palA.value.set(dial.palette.aR, dial.palette.aG, dial.palette.aB);
+      t.palB.value.set(dial.palette.bR, dial.palette.bG, dial.palette.bB);
+      t.palC.value.set(dial.palette.cR, dial.palette.cG, dial.palette.cB);
+      t.palD.value.set(dial.palette.dR, dial.palette.dG, dial.palette.dB);
+      t.phaseSpeedR.value = dial.palette.phaseSpeedR;
+      t.phaseSpeedG.value = dial.palette.phaseSpeedG;
+      t.phaseSpeedB.value = dial.palette.phaseSpeedB;
 
       // Pattern
-      s.waveScale.value = dial.pattern.waveScale;
-      s.waveSpeed.value = dial.pattern.waveSpeed;
-      s.angleMod.value = dial.pattern.angleMod;
-      s.patternScale.value = dial.pattern.patternScale;
-      s.phaseSpeedR.value = dial.pattern.phaseSpeedR;
-      s.phaseSpeedG.value = dial.pattern.phaseSpeedG;
-      s.phaseSpeedB.value = dial.pattern.phaseSpeedB;
+      t.strength.value = dial.pattern.strength;
+      t.waveScale.value = dial.pattern.waveScale;
+      t.waveSpeed.value = dial.pattern.waveSpeed;
+      t.angleMod.value = dial.pattern.angleMod;
+      t.metalness = dial.pattern.metalness;
+      t.roughness = dial.pattern.roughness;
+
+      // Camera
+      t.cameraHeight = dial.camera.height;
+      t.scrollSpeedX = dial.camera.scrollSpeedX;
+      t.scrollSpeedY = dial.camera.scrollSpeedY;
     }, 16);
     return () => clearInterval(interval);
   }, [started, audio, dial]);

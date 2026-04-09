@@ -1,24 +1,23 @@
 import * as THREE from 'three/webgpu';
 import {
-  mx_noise_float,
+  atan,
   cross,
   dot,
   float,
   transformNormalToView,
   positionLocal,
-  sign,
+  time,
   Fn,
   uniform,
   varying,
   vec2,
   vec3,
-  Loop,
   abs,
+  length,
   mix,
   smoothstep,
 } from 'three/tsl';
 import type { Bands } from '../audio/bands';
-import type { CosinePalette } from '../scenes/types';
 
 export class TerrainScene {
   renderer: THREE.WebGPURenderer;
@@ -34,18 +33,24 @@ export class TerrainScene {
   private uPresence = uniform(0);
   private uEnergy = uniform(0);
 
-  // Terrain uniforms (exposed for DialKit)
+  // Pattern uniforms (exposed for DialKit)
   private offset = uniform(vec2(0, 0));
   strength = uniform(10);
-  positionFrequency = uniform(0.175);
-  warpFrequency = uniform(6);
-  warpStrength = uniform(1);
-  noiseIterations = uniform(3);
+  waveScale = uniform(6);
+  waveSpeed = uniform(-0.5);
+  angleMod = uniform(8);
+
+  // Cosine palette uniforms: color(t) = a + b * cos(2π(c·t + d))
+  palA = uniform(new THREE.Vector3(0.5, 0.5, 0.5));
+  palB = uniform(new THREE.Vector3(0.5, 0.5, 0.5));
+  palC = uniform(new THREE.Vector3(1.0, 0.7, 0.4));
+  palD = uniform(new THREE.Vector3(0.80, 0.90, 0.30));
+  phaseSpeedR = uniform(0.0);
+  phaseSpeedG = uniform(-0.125);
+  phaseSpeedB = uniform(0.125);
 
   // Camera params
-  cameraHeight = 10;
-  cameraDistance = 8;
-  orbitSpeed = 0.05;
+  cameraHeight = 15;
   scrollSpeedX = 0.15;
   scrollSpeedY = 0.08;
 
@@ -53,13 +58,6 @@ export class TerrainScene {
   metalness = 0.2;
   roughness = 0.5;
   private terrainMaterial: THREE.MeshStandardNodeMaterial | null = null;
-  waterMaterial: THREE.MeshPhysicalMaterial | null = null;
-
-  // Cosine palette uniforms: color(t) = a + b * cos(2π(c·t + d))
-  private palA = uniform(new THREE.Vector3(0.5, 0.5, 0.5));
-  private palB = uniform(new THREE.Vector3(0.5, 0.5, 0.5));
-  private palC = uniform(new THREE.Vector3(1.0, 0.7, 0.4));
-  private palD = uniform(new THREE.Vector3(0.80, 0.90, 0.30));
 
   constructor(container: HTMLElement) {
     this.clock = new THREE.Clock();
@@ -80,7 +78,7 @@ export class TerrainScene {
 
     // Lighting
     const directionalLight = new THREE.DirectionalLight('#ffffff', 2);
-    directionalLight.position.set(6.25, 3, 4);
+    directionalLight.position.set(3, 12, 3);
     directionalLight.castShadow = true;
     directionalLight.shadow.mapSize.set(1024, 1024);
     directionalLight.shadow.camera.near = 0.1;
@@ -92,7 +90,7 @@ export class TerrainScene {
     directionalLight.shadow.normalBias = 0.05;
     this.scene.add(directionalLight);
 
-    const ambientLight = new THREE.AmbientLight('#2a2a4e', 0.8);
+    const ambientLight = new THREE.AmbientLight('#4a4a6e', 1.5);
     this.scene.add(ambientLight);
 
     // Build terrain
@@ -130,44 +128,33 @@ export class TerrainScene {
     const normalLookUpShift = uniform(0.01);
 
     const vNormal = varying(vec3());
-    const vPosition = varying(vec3());
+    const vD = varying(float(0));
 
-    // Terrain elevation function — uses abs() for 4-way mirror
+    // Wave helper: (sin(v) + 1) * 0.5
+    const wave = Fn(([v]: [any]) => {
+      return v.sin().add(1).mul(0.5);
+    });
+
+    // Smooth abs — rounds the mirror crease so normals stay continuous
+    const sabs = Fn(([x]: [any]) => {
+      return x.mul(x).add(0.001).sqrt();
+    });
+
+    // Compute d — same value drives both height and color
+    const computeD = Fn(([position]: [any]) => {
+      const mx = sabs(position.x).add(this.offset.x).add(0.75);
+      const my = sabs(position.y).add(this.offset.y).add(0.75);
+      const r = length(vec2(mx, my));
+      const theta = atan(mx, my);
+      const d = wave(r.mul(this.waveScale).add(time.mul(this.waveSpeed)));
+      return d.add(theta.mul(theta).mul(theta).mul(0.25).mul(this.angleMod));
+    });
+
+    // Height from d — sin wraps smoothly just like the cosine palette does
     const terrainElevation = Fn(([position]: [any]) => {
-      // MIRROR: abs() creates 4-quadrant symmetry
-      const mirroredPos = abs(position);
-
-      const warpedPosition = mirroredPos.add(this.offset).toVar();
-      warpedPosition.addAssign(
-        mx_noise_float(
-          warpedPosition.mul(this.positionFrequency).mul(this.warpFrequency),
-          1,
-          0
-        ).mul(this.warpStrength)
-      );
-
-      const elevation = float(0).toVar();
-      Loop(
-        { type: 'float', start: float(1), end: this.noiseIterations.toFloat(), condition: '<=' },
-        ({ i }: { i: any }) => {
-          const noiseInput = warpedPosition
-            .mul(this.positionFrequency)
-            .mul(i.mul(2))
-            .add(i.mul(987));
-          const noise = mx_noise_float(noiseInput, 1, 0).div(i.add(1).mul(2));
-          elevation.addAssign(noise);
-        }
-      );
-
-      // Audio reactivity: bass/sub amplify the terrain
+      const d = computeD(position);
       const audioStrength = this.strength.add(this.uBass.mul(8)).add(this.uSub.mul(5));
-
-      const elevationSign = sign(elevation);
-      elevation.assign(
-        elevation.abs().pow(2).mul(elevationSign).mul(audioStrength)
-      );
-
-      return elevation;
+      return wave(d).mul(audioStrength).mul(0.1);
     });
 
     // Position node — displace Y by elevation
@@ -185,7 +172,9 @@ export class TerrainScene {
       const toA = neighbourA.sub(position).normalize();
       const toB = neighbourB.sub(position).normalize();
       vNormal.assign(cross(toA, toB));
-      vPosition.assign(position);
+
+      // Pass d to fragment for coloring
+      vD.assign(computeD(positionLocal.xz));
 
       return position;
     })();
@@ -194,7 +183,12 @@ export class TerrainScene {
 
     // Cosine palette: color(t) = a + b * cos(2π(c·t + d))
     const cosinePalette = Fn(([t]: [any]) => {
-      const phase = this.palC.mul(t).add(this.palD).mul(Math.PI * 2);
+      const phaseAnimated = vec3(
+        this.palD.x.add(time.mul(this.phaseSpeedR)),
+        this.palD.y.add(time.mul(this.phaseSpeedG)),
+        this.palD.z.add(time.mul(this.phaseSpeedB)),
+      );
+      const phase = this.palC.mul(t).add(phaseAnimated).mul(Math.PI * 2);
       const cosVec = vec3(
         phase.x.cos(),
         phase.y.cos(),
@@ -203,19 +197,17 @@ export class TerrainScene {
       return this.palA.add(this.palB.mul(cosVec));
     });
 
-    // Color node — cosine palette driven by elevation
+    // Color node — cosine palette driven by d
     material.colorNode = Fn(() => {
-      // Normalize height: map absolute elevation to 0-1
-      const t = smoothstep(float(0.0), float(5.0), vPosition.y.abs());
-      const finalColor = cosinePalette(t).toVar();
+      const finalColor = cosinePalette(vD).toVar();
 
-      // Subtle slope shading (not too aggressive from top-down view)
+      // Very gentle slope shading
       const slope = dot(vNormal, vec3(0, 1, 0));
-      const slopeDarken = smoothstep(float(0.0), float(0.5), slope);
-      finalColor.mulAssign(mix(float(0.6), float(1.0), slopeDarken));
+      const slopeDarken = smoothstep(float(0.0), float(0.3), slope);
+      finalColor.mulAssign(mix(float(0.85), float(1.0), slopeDarken));
 
-      // Energy glow: push peaks toward t=1 color
-      const glowMix = smoothstep(float(2.0), float(5.0), vPosition.y.abs()).mul(this.uEnergy);
+      // Energy glow on peaks
+      const glowMix = smoothstep(float(0.6), float(1.0), vD).mul(this.uEnergy);
       finalColor.assign(mix(finalColor, cosinePalette(float(1)), glowMix));
 
       return finalColor;
@@ -232,22 +224,6 @@ export class TerrainScene {
     terrain.castShadow = true;
     this.scene.add(terrain);
 
-    // Dark reflective water plane at y=0
-    const waterMat = new THREE.MeshPhysicalMaterial({
-      transmission: 0.8,
-      roughness: 0.3,
-      ior: 1.333,
-      color: '#1a1a2e',
-      thickness: 0.5,
-    });
-    this.waterMaterial = waterMat;
-    const water = new THREE.Mesh(
-      new THREE.PlaneGeometry(10, 10, 1, 1),
-      waterMat
-    );
-    water.rotation.x = -Math.PI * 0.5;
-    water.position.y = -0.1;
-    this.scene.add(water);
   }
 
   /** Call each frame with current audio bands */
@@ -260,26 +236,18 @@ export class TerrainScene {
     this.uEnergy.value = bands.energy;
   }
 
-  /** Update scene palette from scene registry */
-  setPalette(palette: CosinePalette) {
-    this.palA.value.set(...palette.a);
-    this.palB.value.set(...palette.b);
-    this.palC.value.set(...palette.c);
-    this.palD.value.set(...palette.d);
-  }
-
   private animate() {
     const t = this.clock.getElapsedTime();
 
-    // Slowly scroll the terrain — creates infinite movement
+    // Slowly scroll the terrain
     this.offset.value.x = t * this.scrollSpeedX;
     this.offset.value.y = t * this.scrollSpeedY;
 
-    // Top-down chladni plate view — fixed, no orbit
-    this.camera.position.set(0, this.cameraHeight, 0.001); // tiny z offset to avoid gimbal lock
+    // Top-down chladni plate view
+    this.camera.position.set(0, this.cameraHeight, 0.001);
     this.camera.lookAt(0, 0, 0);
 
-    // Update material params that DialKit might have changed
+    // Update material params
     if (this.terrainMaterial) {
       this.terrainMaterial.metalness = this.metalness;
       this.terrainMaterial.roughness = this.roughness;
