@@ -7,9 +7,12 @@ import {
   transformNormalToView,
   luminance,
   positionLocal,
+  screenSize,
+  screenUV,
   time,
   Fn,
   pass,
+  select,
   uniform,
   varying,
   vec2,
@@ -66,6 +69,13 @@ export class TerrainScene {
   bloomStrength = uniform(0.4);
   bloomThreshold = uniform(0.1);
   bloomRadius = uniform(0.85);
+
+  // CRT params (exposed for DialKit)
+  crtIntensity = uniform(0.5); // 0 = off, 1 = full CRT
+  crtMaskSize = uniform(4.0); // phosphor cell size in pixels
+  crtScanlines = uniform(0.15); // scanline darkness
+  crtCurvature = uniform(0.04); // barrel distortion amount
+  crtVignette = uniform(0.4); // edge darkening exponent
 
   private postProcessing: THREE.PostProcessing | null = null;
 
@@ -130,13 +140,67 @@ export class TerrainScene {
       return c;
     })();
 
+    // CRT effect — scanlines, RGB phosphor mask, vignette (applied BEFORE bloom)
+    const crtEffect = Fn(() => {
+      const color = sceneColor.toVar();
+      const uv = screenUV;
+      const pixel = uv.mul(screenSize);
+
+      // --- Scanlines: darken every other horizontal line ---
+      const scanline = pixel.y.mul(0.5).sin().mul(0.5).add(0.5); // 0–1
+      const scanMask = float(1).sub(
+        float(1).sub(scanline).mul(this.crtScanlines),
+      );
+      color.rgb.mulAssign(scanMask);
+
+      // --- RGB phosphor mask ---
+      // Each cell has 3 sub-pixels (R, G, B), staggered on alternating rows
+      const cellX = pixel.x.div(this.crtMaskSize);
+      const cellY = pixel.y.div(this.crtMaskSize);
+      const rowOffset = cellX.floor().mul(0.5).fract(); // stagger
+      const subX = cellX.mul(3).add(rowOffset).floor().mod(3); // 0, 1, or 2
+
+      const maskR = select(subX.lessThan(0.5), float(3), float(0.5));
+      const maskG = select(
+        subX.greaterThanEqual(0.5).and(subX.lessThan(1.5)),
+        float(3),
+        float(0.5),
+      );
+      const maskB = select(subX.greaterThanEqual(1.5), float(3), float(0.5));
+      const phosphorMask = vec3(maskR, maskG, maskB);
+
+      // Soft cell borders
+      const cellUV = vec2(
+        cellX.mul(3).add(rowOffset).fract().mul(2).sub(1),
+        cellY.fract().mul(2).sub(1),
+      );
+      const borderX = float(1).sub(cellUV.x.mul(cellUV.x).mul(0.3));
+      const borderY = float(1).sub(cellUV.y.mul(cellUV.y).mul(0.3));
+      const phosphor = phosphorMask.mul(borderX).mul(borderY);
+
+      // Blend between original and phosphor-masked based on intensity
+      color.rgb.assign(
+        mix(color.rgb, color.rgb.mul(phosphor).div(1.5), this.crtIntensity),
+      );
+
+      // --- Vignette ---
+      const centeredUV = uv.mul(2).sub(1); // -1 to 1
+      const edgeX = float(1).sub(centeredUV.x.mul(centeredUV.x)).max(0);
+      const edgeY = float(1).sub(centeredUV.y.mul(centeredUV.y)).max(0);
+      const vignette = edgeX.mul(edgeY).pow(this.crtVignette);
+      color.rgb.mulAssign(mix(float(1), vignette, this.crtIntensity));
+
+      return color;
+    })();
+
+    // Bloom AFTER CRT — so phosphor glow bleeds naturally
     const bloomPass = bloom(clampedInput);
     bloomPass.threshold = this.bloomThreshold;
     bloomPass.strength = this.bloomStrength;
     bloomPass.radius = this.bloomRadius;
     bloomPass.smoothWidth.value = 0.3;
 
-    this.postProcessing.outputNode = sceneColor.add(bloomPass);
+    this.postProcessing.outputNode = crtEffect.add(bloomPass);
 
     // Resize handler
     const onResize = () => {
@@ -252,7 +316,7 @@ export class TerrainScene {
     })();
 
     // Geometry — high-res plane
-    const geometry = new THREE.PlaneGeometry(10, 10, 500, 500);
+    const geometry = new THREE.PlaneGeometry(16, 9, 512, 288);
     geometry.deleteAttribute("uv");
     geometry.deleteAttribute("normal");
     geometry.rotateX(-Math.PI * 0.5);

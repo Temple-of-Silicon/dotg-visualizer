@@ -57,6 +57,13 @@ function Visualizer() {
       threshold: [0.1, 0, 1, 0.01],
       radius: [0.85, 0, 1, 0.01],
     },
+    crt: {
+      intensity: [0.5, 0, 1, 0.01],
+      maskSize: [4, 1, 12, 0.5],
+      scanlines: [0.15, 0, 0.5, 0.01],
+      curvature: [0.04, 0, 0.15, 0.005],
+      vignette: [0.4, 0, 2, 0.05],
+    },
   });
 
   // Fullscreen toggle
@@ -137,6 +144,13 @@ function Visualizer() {
       t.bloomStrength.value = dial.bloom.strength;
       t.bloomThreshold.value = dial.bloom.threshold;
       t.bloomRadius.value = dial.bloom.radius;
+
+      // CRT
+      t.crtIntensity.value = dial.crt.intensity;
+      t.crtMaskSize.value = dial.crt.maskSize;
+      t.crtScanlines.value = dial.crt.scanlines;
+      t.crtCurvature.value = dial.crt.curvature;
+      t.crtVignette.value = dial.crt.vignette;
     }, 16);
     return () => clearInterval(interval);
   }, [started, audio, dial]);
