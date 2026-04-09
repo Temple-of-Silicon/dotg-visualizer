@@ -33,7 +33,7 @@ export class AudioEngine {
     this.ctx = new AudioContext();
     this.analyser = this.ctx.createAnalyser();
     this.analyser.fftSize = 2048;
-    this.analyser.smoothingTimeConstant = 0.8;
+    this.analyser.smoothingTimeConstant = 0.6; // less FFT smoothing = more responsive
     this.frequencyData = new Uint8Array(this.analyser.frequencyBinCount);
 
     this.source = this.ctx.createMediaStreamSource(stream);
@@ -61,6 +61,6 @@ export class AudioEngine {
       this.ctx.sampleRate,
       this.analyser.fftSize,
     );
-    smoothBands(this._smoothedBands, this._bands, 0.15);
+    smoothBands(this._smoothedBands, this._bands, 0.25); // faster response
   }
 }

@@ -12,7 +12,7 @@ uniform vec3 u_color_b;
 uniform vec3 u_color_c;
 uniform vec2 u_resolution;
 
-// --- inline noise (vite imports as raw string, no #include) ---
+// --- simplex noise ---
 vec3 mod289_3(vec3 x) { return x - floor(x * (1.0 / 289.0)) * 289.0; }
 vec2 mod289_2(vec2 x) { return x - floor(x * (1.0 / 289.0)) * 289.0; }
 vec3 permute(vec3 x) { return mod289_3(((x * 34.0) + 10.0) * x); }
@@ -42,86 +42,133 @@ float snoise(vec2 v) {
   return 130.0 * dot(m, g);
 }
 
-// --- Toroidal field (2D cross-section of torus) ---
-float toroidalField(vec2 uv, float time, float bass, float sub) {
-  // Torus parameters
-  float R = 0.35 + sub * 0.08;  // major radius breathes with sub
-  float flow = time * (0.3 + bass * 0.7);  // flow speed driven by bass
+// --- domain-warped FBM (the secret sauce for organic nebula forms) ---
+float fbm(vec2 p) {
+  float f = 0.0;
+  float amp = 0.5;
+  float freq = 1.0;
+  for (int i = 0; i < 5; i++) {
+    f += amp * snoise(p * freq);
+    freq *= 2.0;
+    amp *= 0.5;
+  }
+  return f;
+}
 
-  // Convert to toroidal-ish coordinates
+float warpedFbm(vec2 p, float time) {
+  // First warp
+  vec2 q = vec2(
+    fbm(p + vec2(0.0, 0.0) + time * 0.04),
+    fbm(p + vec2(5.2, 1.3) + time * 0.03)
+  );
+  // Second warp (warp the warp)
+  vec2 r = vec2(
+    fbm(p + 4.0 * q + vec2(1.7, 9.2) + time * 0.02),
+    fbm(p + 4.0 * q + vec2(8.3, 2.8) + time * 0.05)
+  );
+  return fbm(p + 4.0 * r);
+}
+
+// --- Toroidal energy field ---
+float toroidalField(vec2 uv, float time, float bass, float sub) {
+  float R = 0.38 + sub * 0.1;
+  float flow = time * (0.2 + bass * 0.5);
   float r = length(uv);
   float theta = atan(uv.y, uv.x);
 
-  // Distance to torus cross-section ring
+  // Soft torus ring
   float ringDist = abs(r - R);
-  float ring = smoothstep(0.18, 0.0, ringDist);
+  float ring = exp(-ringDist * ringDist * 30.0);  // gaussian falloff, not hard edge
 
-  // Flow lines — energy circulating through the torus
-  float angle = atan(uv.y, uv.x - R * sign(uv.x));
-  float flowLine = sin(angle * 6.0 + flow + r * 10.0) * 0.5 + 0.5;
+  // Flowing energy on ring — gentle
+  float flowLine = sin(theta * 5.0 + flow + r * 6.0) * 0.5 + 0.5;
+  flowLine = pow(flowLine, 2.0);  // sharpen peaks
   flowLine *= ring;
 
-  // Inner column — energy rising through center
-  float column = smoothstep(0.08, 0.0, abs(uv.x)) *
-                 smoothstep(R + 0.1, R * 0.3, abs(uv.y));
-  float columnFlow = sin(uv.y * 12.0 - flow * 2.0) * 0.5 + 0.5;
-  column *= columnFlow;
+  // Central column — subtle vertical energy
+  float column = exp(-uv.x * uv.x * 80.0) * smoothstep(R + 0.1, 0.0, abs(uv.y));
+  float columnFlow = sin(uv.y * 6.0 - flow * 1.5) * 0.5 + 0.5;
+  column *= columnFlow * 0.4;
 
-  return flowLine * 0.7 + column * 0.5;
+  return flowLine * 0.6 + column;
 }
 
-// --- Standing waves ---
+// --- Standing wave nodes (concentric rings) ---
 float standingWaves(vec2 uv, float time, float mid, float high) {
   float r = length(uv);
-  // Base wave pattern
-  float wave = sin(r * 20.0 - time * 0.5) * mid;
-  // Harmonics driven by high frequencies
-  wave += sin(r * 40.0 + time * 0.3) * high * 0.5;
-  wave += sin(r * 60.0 - time * 0.7) * high * 0.25;
-  // Standing wave nodes (fixed bright rings)
-  float nodes = pow(abs(sin(r * 15.0)), 8.0) * mid * 2.0;
-  return max(wave * 0.3, 0.0) + nodes;
+  // Gentle radial waves
+  float wave = sin(r * 14.0 - time * 0.3) * mid * 0.5;
+  wave += sin(r * 28.0 + time * 0.2) * high * 0.25;
+  // Sharp bright nodes at specific radii
+  float nodes = pow(abs(sin(r * 8.0)), 12.0) * mid;
+  return max(wave * 0.3, 0.0) + nodes * 0.5;
 }
 
-// --- Pendulum oscillation ---
-vec2 pendulumOffset(float time, float energy) {
-  float swing = sin(time * 0.4) * (0.02 + energy * 0.06);
-  float sway = cos(time * 0.27) * (0.01 + energy * 0.03);
-  return vec2(swing, sway);
-}
-
-// --- Sparkle particles (pseudo-random from noise) ---
+// --- Starfield / sparkle particles ---
 float sparkle(vec2 uv, float time, float presence) {
-  float n = snoise(uv * 50.0 + time * 0.5);
-  float threshold = 1.0 - presence * 0.3;
-  return smoothstep(threshold, 1.0, n) * presence * 2.0;
+  float n = snoise(uv * 60.0 + time * 0.3);
+  float threshold = 1.0 - presence * 0.25;
+  return smoothstep(threshold, 1.0, n) * presence;
 }
 
 void main() {
   vec2 uv = (gl_FragCoord.xy - u_resolution * 0.5) / min(u_resolution.x, u_resolution.y);
 
-  // Apply pendulum sway
-  uv += pendulumOffset(u_time, u_energy);
+  // Gentle pendulum sway
+  uv.x += sin(u_time * 0.3) * (0.01 + u_energy * 0.03);
+  uv.y += cos(u_time * 0.2) * (0.008 + u_energy * 0.02);
 
-  // Compose layers
+  // === LAYER 1: Cosmic nebula (domain-warped noise) ===
+  // This is the background — organic, flowing, fills the whole screen
+  float neb = warpedFbm(uv * 1.5, u_time);
+  // Map to 0..1 range and shape contrast
+  neb = neb * 0.5 + 0.5;
+  neb = pow(neb, 1.5);  // push darks darker, keep brights
+  // Audio reactivity: energy opens up the nebula
+  neb *= 0.3 + u_energy * 0.5 + u_bass * 0.2;
+
+  // === LAYER 2: Toroidal field ===
   float torus = toroidalField(uv, u_time, u_bass, u_sub);
+
+  // === LAYER 3: Standing waves ===
   float waves = standingWaves(uv, u_time, u_mid, u_high);
+
+  // === LAYER 4: Sparkle dust ===
   float sparks = sparkle(uv, u_time, u_presence);
 
-  // Color mixing
+  // === COLOR COMPOSITION ===
   vec3 col = vec3(0.0);
-  col += u_color_a * torus;           // warm amber for torus flow
-  col += u_color_b * waves * 0.8;     // deep purple for wave nodes
-  col += u_color_c * sparks;          // pale gold sparkle
-  col += u_color_a * waves * 0.3;     // amber tint on waves
 
-  // Subtle vignette
-  float vig = 1.0 - dot(uv * 0.8, uv * 0.8);
-  col *= smoothstep(0.0, 0.5, vig);
+  // Nebula: blend between color_b (deep) and color_a (warm) based on warp
+  vec3 nebColor = mix(u_color_b * 0.6, u_color_a * 0.8, neb);
+  col += nebColor * neb;
 
-  // Gentle glow at center
-  float glow = 0.03 / (length(uv) + 0.1);
-  col += u_color_c * glow * (0.3 + u_energy * 0.4);
+  // Torus: warm color on ring
+  col += u_color_a * torus * (0.8 + u_sub * 0.4);
+
+  // Waves: add as bright highlights
+  col += u_color_c * waves * 0.6;
+  col += u_color_b * waves * 0.3;
+
+  // Sparkles: bright points
+  col += u_color_c * sparks * 1.5;
+
+  // === SUBTLE CENTER GLOW (not a starburst) ===
+  float r = length(uv);
+  float glow = exp(-r * r * 3.0) * (0.08 + u_energy * 0.12);
+  col += u_color_c * glow;
+
+  // === VIGNETTE — strong, cinematic ===
+  float vig = 1.0 - dot(uv * 0.7, uv * 0.7);
+  vig = smoothstep(0.0, 0.8, vig);
+  col *= vig;
+
+  // === CONTRAST ENHANCEMENT ===
+  // S-curve for punchier contrast (key for projectors)
+  col = col / (col + 0.5) * 1.5;
+
+  // Gamma for projector (lift shadows slightly)
+  col = pow(max(col, 0.0), vec3(0.95));
 
   gl_FragColor = vec4(col, 1.0);
 }
