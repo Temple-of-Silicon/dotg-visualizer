@@ -19,6 +19,7 @@ function Visualizer() {
 
   const containerRef = useRef<HTMLDivElement>(null);
   const terrainRef = useRef<TerrainScene | null>(null);
+  const audioAccum = useRef({ phase: 0, scrollX: 0, scrollY: 0 });
 
   // DialKit controls
   const dial = useDialKit("DotG", {
@@ -67,17 +68,9 @@ function Visualizer() {
     audioReact: {
       subStrength: [8, 0, 20, 0.5],
       bassStrength: [5, 0, 20, 0.5],
-      bassCamDip: [3, 0, 10, 0.5],
-      midWaveScale: [4, 0, 15, 0.5],
-      midPhaseB: [0.3, 0, 1, 0.05],
-      highAngleMod: [15, 0, 50, 1],
-      highPhaseR: [0.5, 0, 2, 0.05],
-      highScanlines: [0.1, 0, 0.3, 0.01],
-      presPhaseG: [0.4, 0, 2, 0.05],
-      presCrt: [0.2, 0, 1, 0.05],
-      energyContrast: [0.3, 0, 1, 0.05],
-      energyBloom: [0.6, 0, 2, 0.05],
-      energyScroll: [0.1, 0, 0.5, 0.01],
+      phaseAccum: [0.5, 0, 2, 0.05],
+      scrollXAccum: [0.3, 0, 2, 0.05],
+      scrollYAccum: [0.2, 0, 2, 0.05],
     },
   });
 
@@ -126,54 +119,60 @@ function Visualizer() {
       t.updateBands(bands);
       setSubLevel(bands.sub);
 
-      const { sub, bass, mid, high, presence, energy } = bands;
-
+      const { sub, bass, energy } = bands;
       const ar = dial.audioReact;
+      const dt = 16 / 1000; // ~60fps frame time
+      const acc = audioAccum.current;
 
-      // Palette — high freqs shimmer the phase speeds, energy boosts contrast
+      // Audio accumulators — energy integrates over time, not per-frame
+      acc.phase += energy * ar.phaseAccum * dt;
+      acc.scrollX += energy * ar.scrollXAccum * dt;
+      acc.scrollY += bass * ar.scrollYAccum * dt;
+
+      // Palette — base from dials, phase offset accumulated from audio
       t.palA.value.set(
         dial.palette.brightnessR,
         dial.palette.brightnessG,
         dial.palette.brightnessB,
       );
       t.palB.value.set(
-        dial.palette.contrastR + energy * ar.energyContrast,
-        dial.palette.contrastG + energy * ar.energyContrast,
-        dial.palette.contrastB + energy * ar.energyContrast,
+        dial.palette.contrastR,
+        dial.palette.contrastG,
+        dial.palette.contrastB,
       );
       t.palC.value.set(dial.palette.oscR, dial.palette.oscG, dial.palette.oscB);
       t.palD.value.set(
-        dial.palette.phaseR,
-        dial.palette.phaseG,
-        dial.palette.phaseB,
+        dial.palette.phaseR + acc.phase,
+        dial.palette.phaseG + acc.phase * 0.7,
+        dial.palette.phaseB + acc.phase * 1.3,
       );
-      t.phaseSpeedR.value = dial.palette.phaseSpeedR + high * ar.highPhaseR;
-      t.phaseSpeedG.value = dial.palette.phaseSpeedG + presence * ar.presPhaseG;
-      t.phaseSpeedB.value = dial.palette.phaseSpeedB + mid * ar.midPhaseB;
+      t.phaseSpeedR.value = dial.palette.phaseSpeedR;
+      t.phaseSpeedG.value = dial.palette.phaseSpeedG;
+      t.phaseSpeedB.value = dial.palette.phaseSpeedB;
 
-      // Pattern — sub/bass pump strength, mid shifts the wave complexity
+      // Pattern — sub/bass pump strength, everything else from dials
       t.strength.value =
         dial.pattern.strength + sub * ar.subStrength + bass * ar.bassStrength;
-      t.waveScale.value = dial.pattern.waveScale + mid * ar.midWaveScale;
+      t.waveScale.value = dial.pattern.waveScale;
       t.waveSpeed.value = dial.pattern.waveSpeed;
-      t.angleMod.value = dial.pattern.angleMod + high * ar.highAngleMod;
+      t.angleMod.value = dial.pattern.angleMod;
       t.metalness = dial.pattern.metalness;
       t.roughness = dial.pattern.roughness;
 
-      // Camera — bass drops pull the camera closer
-      t.cameraHeight = dial.camera.height - bass * ar.bassCamDip;
-      t.scrollSpeedX = dial.camera.scrollSpeedX + energy * ar.energyScroll;
-      t.scrollSpeedY = dial.camera.scrollSpeedY + energy * ar.energyScroll;
+      // Camera — scroll offset accumulated from audio
+      t.cameraHeight = dial.camera.height;
+      t.scrollSpeedX = dial.camera.scrollSpeedX + acc.scrollX;
+      t.scrollSpeedY = dial.camera.scrollSpeedY + acc.scrollY;
 
-      // Bloom — energy drives glow
-      t.bloomStrength.value = dial.bloom.strength + energy * ar.energyBloom;
+      // Bloom
+      t.bloomStrength.value = dial.bloom.strength;
       t.bloomThreshold.value = dial.bloom.threshold;
       t.bloomRadius.value = dial.bloom.radius;
 
-      // CRT — presence adds static texture
-      t.crtIntensity.value = dial.crt.intensity + presence * ar.presCrt;
+      // CRT
+      t.crtIntensity.value = dial.crt.intensity;
       t.crtMaskSize.value = dial.crt.maskSize;
-      t.crtScanlines.value = dial.crt.scanlines + high * ar.highScanlines;
+      t.crtScanlines.value = dial.crt.scanlines;
       t.crtCurvature.value = dial.crt.curvature;
       t.crtVignette.value = dial.crt.vignette;
     }, 16);
