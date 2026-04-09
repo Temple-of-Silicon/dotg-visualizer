@@ -20,23 +20,24 @@ function Visualizer() {
   const containerRef = useRef<HTMLDivElement>(null);
   const terrainRef = useRef<TerrainScene | null>(null);
 
-  // DialKit controls
-  const terrain = useDialKit('Terrain', {
-    strength: [10, 1, 30, 0.5],
-    positionFrequency: [0.175, 0.01, 1, 0.005],
-    warpFrequency: [6, 0, 20, 0.1],
-    warpStrength: [1, 0, 4, 0.05],
-    noiseIterations: [3, 1, 8, 1],
-    metalness: [0.2, 0, 1, 0.01],
-    roughness: [0.5, 0, 1, 0.01],
-  });
-
-  const camera = useDialKit('Camera', {
-    height: [10, 1, 30, 0.5],
-    distance: [8, 1, 30, 0.5],
-    orbitSpeed: [0.05, 0, 0.5, 0.005],
-    scrollSpeedX: [0.15, 0, 1, 0.01],
-    scrollSpeedY: [0.08, 0, 1, 0.01],
+  // DialKit controls — single panel
+  const dial = useDialKit('DotG', {
+    terrain: {
+      strength: [10, 1, 30, 0.5],
+      positionFrequency: [0.175, 0.01, 1, 0.005],
+      warpFrequency: [6, 0, 20, 0.1],
+      warpStrength: [1, 0, 4, 0.05],
+      noiseIterations: [3, 1, 8, 1],
+      metalness: [0.2, 0, 1, 0.01],
+      roughness: [0.5, 0, 1, 0.01],
+    },
+    camera: {
+      height: [10, 1, 30, 0.5],
+      distance: [8, 1, 30, 0.5],
+      orbitSpeed: [0.05, 0, 0.5, 0.005],
+      scrollSpeedX: [0.15, 0, 1, 0.01],
+      scrollSpeedY: [0.08, 0, 1, 0.01],
+    },
   });
 
   // Fullscreen toggle
@@ -85,23 +86,23 @@ function Visualizer() {
       setSubLevel(bands.sub);
 
       // Sync DialKit → terrain uniforms
-      t.strength.value = terrain.strength;
-      t.positionFrequency.value = terrain.positionFrequency;
-      t.warpFrequency.value = terrain.warpFrequency;
-      t.warpStrength.value = terrain.warpStrength;
-      t.noiseIterations.value = terrain.noiseIterations;
-      t.metalness = terrain.metalness;
-      t.roughness = terrain.roughness;
+      t.strength.value = dial.terrain.strength;
+      t.positionFrequency.value = dial.terrain.positionFrequency;
+      t.warpFrequency.value = dial.terrain.warpFrequency;
+      t.warpStrength.value = dial.terrain.warpStrength;
+      t.noiseIterations.value = dial.terrain.noiseIterations;
+      t.metalness = dial.terrain.metalness;
+      t.roughness = dial.terrain.roughness;
 
       // Sync camera params
-      t.cameraHeight = camera.height;
-      t.cameraDistance = camera.distance;
-      t.orbitSpeed = camera.orbitSpeed;
-      t.scrollSpeedX = camera.scrollSpeedX;
-      t.scrollSpeedY = camera.scrollSpeedY;
+      t.cameraHeight = dial.camera.height;
+      t.cameraDistance = dial.camera.distance;
+      t.orbitSpeed = dial.camera.orbitSpeed;
+      t.scrollSpeedX = dial.camera.scrollSpeedX;
+      t.scrollSpeedY = dial.camera.scrollSpeedY;
     }, 16);
     return () => clearInterval(interval);
-  }, [started, audio, terrain, camera]);
+  }, [started, audio, dial]);
 
   const handleStart = useCallback(async () => {
     await audio.start('mic');
