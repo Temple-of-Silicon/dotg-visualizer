@@ -1,14 +1,14 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { DialRoot } from 'dialkit';
-import { useDialKit } from 'dialkit';
-import 'dialkit/styles.css';
-import { TerrainScene } from './engine/TerrainScene';
-import { useAudio } from './hooks/useAudio';
-import { useMidi } from './hooks/useMidi';
-import { useScene } from './hooks/useScene';
-import { LyricsOverlay } from './overlay/LyricsOverlay';
-import { QrCorner } from './overlay/QrCorner';
-import { ControlBar } from './overlay/ControlBar';
+import { useCallback, useEffect, useRef, useState } from "react";
+import { DialRoot } from "dialkit";
+import { useDialKit } from "dialkit";
+import "dialkit/styles.css";
+import { TerrainScene } from "./engine/TerrainScene";
+import { useAudio } from "./hooks/useAudio";
+import { useMidi } from "./hooks/useMidi";
+import { useScene } from "./hooks/useScene";
+import { LyricsOverlay } from "./overlay/LyricsOverlay";
+import { QrCorner } from "./overlay/QrCorner";
+import { ControlBar } from "./overlay/ControlBar";
 
 function Visualizer() {
   const audio = useAudio();
@@ -21,31 +21,31 @@ function Visualizer() {
   const terrainRef = useRef<TerrainScene | null>(null);
 
   // DialKit controls
-  const dial = useDialKit('DotG', {
+  const dial = useDialKit("DotG", {
     palette: {
-      aR: [0.5, 0, 1, 0.01],
-      aG: [0.5, 0, 1, 0.01],
-      aB: [0.5, 0, 1, 0.01],
-      bR: [0.5, 0, 1, 0.01],
-      bG: [0.5, 0, 1, 0.01],
-      bB: [0.5, 0, 1, 0.01],
-      cR: [1.0, 0, 4, 0.01],
-      cG: [0.7, 0, 4, 0.01],
-      cB: [0.4, 0, 4, 0.01],
-      dR: [0.80, 0, 1, 0.01],
-      dG: [0.90, 0, 1, 0.01],
-      dB: [0.30, 0, 1, 0.01],
+      brightnessR: [0.5, 0, 1, 0.01],
+      brightnessG: [0.5, 0, 1, 0.01],
+      brightnessB: [0.5, 0, 1, 0.01],
+      contrastR: [0.43, 0, 1, 0.01],
+      contrastG: [0.26, 0, 1, 0.01],
+      contrastB: [0.82, 0, 1, 0.01],
+      oscR: [0, 0, 4, 0.01],
+      oscG: [0.3, 0, 4, 0.01],
+      oscB: [0.6, 0, 4, 0.01],
+      phaseR: [0, 0, 1, 0.01],
+      phaseG: [0.31, 0, 1, 0.01],
+      phaseB: [0.69, 0, 1, 0.01],
       phaseSpeedR: [0.0, -1, 1, 0.005],
       phaseSpeedG: [-0.125, -1, 1, 0.005],
       phaseSpeedB: [0.125, -1, 1, 0.005],
     },
     pattern: {
       strength: [10, 1, 30, 0.5],
-      waveScale: [6, 1, 40, 0.5],
-      waveSpeed: [-0.5, -5, 5, 0.05],
-      angleMod: [8, 0, 60, 0.5],
-      metalness: [0.2, 0, 1, 0.01],
-      roughness: [0.5, 0, 1, 0.01],
+      waveScale: [9.5, 1, 40, 0.5],
+      waveSpeed: [-2.95, -5, 5, 0.05],
+      angleMod: [25, 0, 200, 0.5],
+      metalness: [0, 0, 1, 0.01],
+      roughness: [0, 0, 1, 0.01],
     },
     camera: {
       height: [15, 3, 40, 0.5],
@@ -57,7 +57,7 @@ function Visualizer() {
   // Fullscreen toggle
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
-      if (e.key === 'f' || e.key === 'F') {
+      if (e.key === "f" || e.key === "F") {
         if (document.fullscreenElement) {
           document.exitFullscreen();
         } else {
@@ -65,8 +65,8 @@ function Visualizer() {
         }
       }
     };
-    window.addEventListener('keydown', handler);
-    return () => window.removeEventListener('keydown', handler);
+    window.addEventListener("keydown", handler);
+    return () => window.removeEventListener("keydown", handler);
   }, []);
 
   // Init WebGPU terrain scene
@@ -95,10 +95,22 @@ function Visualizer() {
       setSubLevel(bands.sub);
 
       // Palette
-      t.palA.value.set(dial.palette.aR, dial.palette.aG, dial.palette.aB);
-      t.palB.value.set(dial.palette.bR, dial.palette.bG, dial.palette.bB);
-      t.palC.value.set(dial.palette.cR, dial.palette.cG, dial.palette.cB);
-      t.palD.value.set(dial.palette.dR, dial.palette.dG, dial.palette.dB);
+      t.palA.value.set(
+        dial.palette.brightnessR,
+        dial.palette.brightnessG,
+        dial.palette.brightnessB,
+      );
+      t.palB.value.set(
+        dial.palette.contrastR,
+        dial.palette.contrastG,
+        dial.palette.contrastB,
+      );
+      t.palC.value.set(dial.palette.oscR, dial.palette.oscG, dial.palette.oscB);
+      t.palD.value.set(
+        dial.palette.phaseR,
+        dial.palette.phaseG,
+        dial.palette.phaseB,
+      );
       t.phaseSpeedR.value = dial.palette.phaseSpeedR;
       t.phaseSpeedG.value = dial.palette.phaseSpeedG;
       t.phaseSpeedB.value = dial.palette.phaseSpeedB;
@@ -120,7 +132,7 @@ function Visualizer() {
   }, [started, audio, dial]);
 
   const handleStart = useCallback(async () => {
-    await audio.start('mic');
+    await audio.start("mic");
     setStarted(true);
   }, [audio]);
 
@@ -128,15 +140,15 @@ function Visualizer() {
     return (
       <div
         style={{
-          width: '100vw',
-          height: '100vh',
-          background: '#1a1a2e',
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'center',
-          justifyContent: 'center',
+          width: "100vw",
+          height: "100vh",
+          background: "#1a1a2e",
+          display: "flex",
+          flexDirection: "column",
+          alignItems: "center",
+          justifyContent: "center",
           gap: 16,
-          cursor: 'pointer',
+          cursor: "pointer",
         }}
         onClick={handleStart}
       >
@@ -145,8 +157,8 @@ function Visualizer() {
             fontFamily: "'Fraunces', serif",
             fontVariationSettings: "'WONK' 1, 'SOFT' 100",
             fontWeight: 300,
-            fontSize: '2rem',
-            color: '#e0d8f0',
+            fontSize: "2rem",
+            color: "#e0d8f0",
           }}
         >
           Daughter of the Goddess
@@ -154,10 +166,10 @@ function Visualizer() {
         <span
           style={{
             fontFamily: "'Commit Mono', monospace",
-            fontSize: '0.75rem',
-            color: '#4a4464',
-            letterSpacing: '0.15em',
-            textTransform: 'uppercase' as const,
+            fontSize: "0.75rem",
+            color: "#4a4464",
+            letterSpacing: "0.15em",
+            textTransform: "uppercase" as const,
           }}
         >
           click to begin
@@ -167,10 +179,16 @@ function Visualizer() {
   }
 
   return (
-    <div style={{ width: '100vw', height: '100vh', background: '#0a0a0a' }}>
+    <div style={{ width: "100vw", height: "100vh", background: "#0a0a0a" }}>
       <div
         ref={containerRef}
-        style={{ width: '100%', height: '100%', position: 'absolute', top: 0, left: 0 }}
+        style={{
+          width: "100%",
+          height: "100%",
+          position: "absolute",
+          top: 0,
+          left: 0,
+        }}
       />
 
       <LyricsOverlay lyrics={scene.lyrics} />

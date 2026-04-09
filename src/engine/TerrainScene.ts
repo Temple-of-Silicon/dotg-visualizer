@@ -1,4 +1,4 @@
-import * as THREE from 'three/webgpu';
+import * as THREE from "three/webgpu";
 import {
   atan,
   cross,
@@ -16,8 +16,8 @@ import {
   length,
   mix,
   smoothstep,
-} from 'three/tsl';
-import type { Bands } from '../audio/bands';
+} from "three/tsl";
+import type { Bands } from "../audio/bands";
 
 export class TerrainScene {
   renderer: THREE.WebGPURenderer;
@@ -36,15 +36,15 @@ export class TerrainScene {
   // Pattern uniforms (exposed for DialKit)
   private offset = uniform(vec2(0, 0));
   strength = uniform(10);
-  waveScale = uniform(6);
-  waveSpeed = uniform(-0.5);
-  angleMod = uniform(8);
+  waveScale = uniform(9.5);
+  waveSpeed = uniform(-2.95);
+  angleMod = uniform(90);
 
   // Cosine palette uniforms: color(t) = a + b * cos(2π(c·t + d))
   palA = uniform(new THREE.Vector3(0.5, 0.5, 0.5));
-  palB = uniform(new THREE.Vector3(0.5, 0.5, 0.5));
-  palC = uniform(new THREE.Vector3(1.0, 0.7, 0.4));
-  palD = uniform(new THREE.Vector3(0.80, 0.90, 0.30));
+  palB = uniform(new THREE.Vector3(0.43, 0.26, 0.82));
+  palC = uniform(new THREE.Vector3(0, 0.3, 0.6));
+  palD = uniform(new THREE.Vector3(0, 0.31, 0.69));
   phaseSpeedR = uniform(0.0);
   phaseSpeedG = uniform(-0.125);
   phaseSpeedB = uniform(0.125);
@@ -64,21 +64,21 @@ export class TerrainScene {
 
     // Camera — top-down, chladni plate view
     this.camera = new THREE.PerspectiveCamera(
-      35,
+      50,
       container.clientWidth / container.clientHeight,
       0.1,
-      100
+      100,
     );
     this.camera.position.set(0, 15, 0);
     this.camera.lookAt(0, 0, 0);
 
     // Scene
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color('#1a1a2e');
+    this.scene.background = new THREE.Color("#1a1a2e");
 
     // Lighting
-    const directionalLight = new THREE.DirectionalLight('#ffffff', 2);
-    directionalLight.position.set(3, 12, 3);
+    const directionalLight = new THREE.DirectionalLight("#ffffff", 2);
+    directionalLight.position.set(0, 12, 0);
     directionalLight.castShadow = true;
     directionalLight.shadow.mapSize.set(1024, 1024);
     directionalLight.shadow.camera.near = 0.1;
@@ -90,7 +90,7 @@ export class TerrainScene {
     directionalLight.shadow.normalBias = 0.05;
     this.scene.add(directionalLight);
 
-    const ambientLight = new THREE.AmbientLight('#4a4a6e', 1.5);
+    const ambientLight = new THREE.AmbientLight("#fff", 0.5);
     this.scene.add(ambientLight);
 
     // Build terrain
@@ -99,7 +99,7 @@ export class TerrainScene {
     // Renderer
     this.renderer = new THREE.WebGPURenderer({ antialias: true });
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.2;
+    // this.renderer.toneMappingExposure = 1.2;
     this.renderer.shadowMap.enabled = true;
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.setSize(container.clientWidth, container.clientHeight);
@@ -111,7 +111,7 @@ export class TerrainScene {
       this.camera.updateProjectionMatrix();
       this.renderer.setSize(container.clientWidth, container.clientHeight);
     };
-    window.addEventListener('resize', onResize);
+    window.addEventListener("resize", onResize);
 
     // Start render loop
     this.renderer.setAnimationLoop(() => this.animate());
@@ -121,7 +121,7 @@ export class TerrainScene {
     const material = new THREE.MeshStandardNodeMaterial({
       metalness: this.metalness,
       roughness: this.roughness,
-      color: '#C478FF',
+      color: "#C478FF",
     });
     this.terrainMaterial = material;
 
@@ -153,14 +153,20 @@ export class TerrainScene {
     // Height from d — sin wraps smoothly just like the cosine palette does
     const terrainElevation = Fn(([position]: [any]) => {
       const d = computeD(position);
-      const audioStrength = this.strength.add(this.uBass.mul(8)).add(this.uSub.mul(5));
+      const audioStrength = this.strength
+        .add(this.uBass.mul(8))
+        .add(this.uSub.mul(5));
       return wave(d).mul(audioStrength).mul(0.1);
     });
 
     // Position node — displace Y by elevation
     material.positionNode = Fn(() => {
-      const neighbourA = positionLocal.xyz.add(vec3(normalLookUpShift, 0.0, 0.0)).toVar();
-      const neighbourB = positionLocal.xyz.add(vec3(0.0, 0.0, normalLookUpShift.negate())).toVar();
+      const neighbourA = positionLocal.xyz
+        .add(vec3(normalLookUpShift, 0.0, 0.0))
+        .toVar();
+      const neighbourB = positionLocal.xyz
+        .add(vec3(0.0, 0.0, normalLookUpShift.negate()))
+        .toVar();
 
       const position = positionLocal.xyz.toVar();
       const elevation = terrainElevation(positionLocal.xz);
@@ -188,12 +194,11 @@ export class TerrainScene {
         this.palD.y.add(time.mul(this.phaseSpeedG)),
         this.palD.z.add(time.mul(this.phaseSpeedB)),
       );
-      const phase = this.palC.mul(t).add(phaseAnimated).mul(Math.PI * 2);
-      const cosVec = vec3(
-        phase.x.cos(),
-        phase.y.cos(),
-        phase.z.cos()
-      );
+      const phase = this.palC
+        .mul(t)
+        .add(phaseAnimated)
+        .mul(Math.PI * 2);
+      const cosVec = vec3(phase.x.cos(), phase.y.cos(), phase.z.cos());
       return this.palA.add(this.palB.mul(cosVec));
     });
 
@@ -215,15 +220,14 @@ export class TerrainScene {
 
     // Geometry — high-res plane
     const geometry = new THREE.PlaneGeometry(10, 10, 500, 500);
-    geometry.deleteAttribute('uv');
-    geometry.deleteAttribute('normal');
+    geometry.deleteAttribute("uv");
+    geometry.deleteAttribute("normal");
     geometry.rotateX(-Math.PI * 0.5);
 
     const terrain = new THREE.Mesh(geometry, material);
     terrain.receiveShadow = true;
     terrain.castShadow = true;
     this.scene.add(terrain);
-
   }
 
   /** Call each frame with current audio bands */

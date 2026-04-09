@@ -1,4 +1,4 @@
-import * as THREE from 'three/webgpu';
+import * as THREE from "three/webgpu";
 import {
   atan,
   cross,
@@ -13,8 +13,8 @@ import {
   vec2,
   vec3,
   abs,
-} from 'three/tsl';
-import type { Bands } from '../audio/bands';
+} from "three/tsl";
+import type { Bands } from "../audio/bands";
 
 export class PaletteScene {
   renderer: THREE.WebGPURenderer;
@@ -38,7 +38,7 @@ export class PaletteScene {
   // Pattern uniforms
   waveScale = uniform(6);
   waveSpeed = uniform(-0.5);
-  angleMod = uniform(8);
+  angleMod = uniform(50);
   patternScale = uniform(20);
   phaseSpeedR = uniform(0.0);
   phaseSpeedG = uniform(-0.125);
@@ -55,21 +55,21 @@ export class PaletteScene {
       35,
       container.clientWidth / container.clientHeight,
       0.1,
-      100
+      100,
     );
     this.camera.position.set(0, this.cameraHeight, 0.001);
     this.camera.lookAt(0, 0, 0);
 
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color('#0a0a0a');
+    this.scene.background = new THREE.Color("#0a0a0a");
 
     // Lighting
-    const dirLight = new THREE.DirectionalLight('#ffffff', 2);
+    const dirLight = new THREE.DirectionalLight("#ffffff", 2);
     dirLight.position.set(6, 3, 4);
     dirLight.castShadow = true;
     this.scene.add(dirLight);
 
-    const ambLight = new THREE.AmbientLight('#2a2a4e', 0.8);
+    const ambLight = new THREE.AmbientLight("#2a2a4e", 0.8);
     this.scene.add(ambLight);
 
     this.buildShader();
@@ -87,20 +87,20 @@ export class PaletteScene {
       this.camera.updateProjectionMatrix();
       this.renderer.setSize(container.clientWidth, container.clientHeight);
     };
-    window.addEventListener('resize', onResize);
+    window.addEventListener("resize", onResize);
 
     this.renderer.setAnimationLoop(() => this.animate());
   }
 
   private buildShader() {
     const material = new THREE.MeshStandardNodeMaterial({
-      metalness: 0.2,
-      roughness: 0.5,
+      metalness: 0,
+      roughness: 0,
       side: THREE.DoubleSide,
     });
 
     // Varyings to pass values from vertex → fragment
-    const vD = varying(float(0));        // full d (for color)
+    const vD = varying(float(0)); // full d (for color)
     const vNormal = varying(vec3());
 
     // Wave helper: (sin(v) + 1) * 0.5
@@ -123,7 +123,9 @@ export class PaletteScene {
       const r = length(vec2(mx, my));
       const theta = atan(mx, my);
 
-      const d = wave(r.mul(this.waveScale).add(time.mul(this.waveSpeed))).toVar();
+      const d = wave(
+        r.mul(this.waveScale).add(time.mul(this.waveSpeed)),
+      ).toVar();
       d.addAssign(theta.mul(theta).mul(theta).mul(0.25).mul(this.angleMod));
       return d;
     });
@@ -135,7 +137,10 @@ export class PaletteScene {
         this.phase.y.add(time.mul(this.phaseSpeedG)),
         this.phase.z.add(time.mul(this.phaseSpeedB)),
       );
-      const ct = this.osc.mul(t).add(phaseAnimated).mul(Math.PI * 2);
+      const ct = this.osc
+        .mul(t)
+        .add(phaseAnimated)
+        .mul(Math.PI * 2);
       const cosVec = vec3(ct.x.cos(), ct.y.cos(), ct.z.cos());
       return this.brightness.add(this.contrast.mul(cosVec));
     });
@@ -152,10 +157,18 @@ export class PaletteScene {
       position.y.addAssign(height);
 
       // Finite-difference normals using the same wave
-      const neighbourA = positionLocal.xyz.add(vec3(normalLookUpShift, 0, 0)).toVar();
-      const neighbourB = positionLocal.xyz.add(vec3(0, 0, normalLookUpShift.negate())).toVar();
-      neighbourA.y.addAssign(computeWave(neighbourA.xz).mul(this.heightMultiplier));
-      neighbourB.y.addAssign(computeWave(neighbourB.xz).mul(this.heightMultiplier));
+      const neighbourA = positionLocal.xyz
+        .add(vec3(normalLookUpShift, 0, 0))
+        .toVar();
+      const neighbourB = positionLocal.xyz
+        .add(vec3(0, 0, normalLookUpShift.negate()))
+        .toVar();
+      neighbourA.y.addAssign(
+        computeWave(neighbourA.xz).mul(this.heightMultiplier),
+      );
+      neighbourB.y.addAssign(
+        computeWave(neighbourB.xz).mul(this.heightMultiplier),
+      );
 
       const toA = neighbourA.sub(position).normalize();
       const toB = neighbourB.sub(position).normalize();
@@ -176,8 +189,8 @@ export class PaletteScene {
 
     // High-res subdivided plane on XZ
     const geometry = new THREE.PlaneGeometry(10, 10, 500, 500);
-    geometry.deleteAttribute('uv');
-    geometry.deleteAttribute('normal');
+    geometry.deleteAttribute("uv");
+    geometry.deleteAttribute("normal");
     geometry.rotateX(-Math.PI * 0.5);
 
     const mesh = new THREE.Mesh(geometry, material);
