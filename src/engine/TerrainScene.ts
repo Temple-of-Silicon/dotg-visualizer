@@ -71,6 +71,7 @@ export class TerrainScene {
 
   // Geometry type: 0=plane, 1=sphere, 2=tunnel
   private _geometryType = 0;
+  private uGeometryType = uniform(0);
 
   // In-scene lyrics
   private lyricsCanvas: HTMLCanvasElement;
@@ -78,7 +79,7 @@ export class TerrainScene {
   private lyricsTexture: THREE.CanvasTexture;
   private lyricsMesh: THREE.Mesh;
   private lyricsOpacity = { current: 0, target: 0 };
-  private lyricsMaterial: THREE.MeshBasicNodeMaterial | null = null;
+  private lyricsOpacityU = uniform(0);
 
   // Bloom params (exposed for DialKit)
   bloomStrength = uniform(0.4);
@@ -125,13 +126,13 @@ export class TerrainScene {
     directionalLight.shadow.normalBias = 0.05;
     this.scene.add(directionalLight);
 
-    const ambientLight = new THREE.AmbientLight("#fff", 0.5);
+    const ambientLight = new THREE.AmbientLight("#fff", 1);
     this.scene.add(ambientLight);
 
     // Lyrics canvas — rendered as a textured plane in the scene
     this.lyricsCanvas = document.createElement("canvas");
     this.lyricsCanvas.width = 1024;
-    this.lyricsCanvas.height = 256;
+    this.lyricsCanvas.height = 1024;
     this.lyricsCtx = this.lyricsCanvas.getContext("2d")!;
     this.lyricsTexture = new THREE.CanvasTexture(this.lyricsCanvas);
     this.lyricsTexture.minFilter = THREE.LinearFilter;
@@ -141,10 +142,11 @@ export class TerrainScene {
     const lyricsMat = new THREE.MeshBasicNodeMaterial({
       transparent: true,
       depthWrite: false,
-      side: THREE.DoubleSide,
+      side: THREE.FrontSide,
+      blending: THREE.AdditiveBlending,
     });
 
-    // Simple hash-based noise for flames (no external noise imports needed)
+    // Simple hash-based noise for flames
     const hash21 = Fn(([p]: [any]) => {
       const d = dot(p, vec2(127.1, 311.7));
       return d.sin().mul(43758.5453).fract();
@@ -153,7 +155,6 @@ export class TerrainScene {
     const valueNoise = Fn(([p]: [any]) => {
       const i = vec2(p.x.floor(), p.y.floor());
       const f = vec2(p.x.fract(), p.y.fract());
-      // Smooth interpolation
       const u = f.mul(f).mul(float(3).sub(f.mul(2)));
       const a = hash21(i);
       const b = hash21(i.add(vec2(1, 0)));
@@ -162,56 +163,73 @@ export class TerrainScene {
       return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
     });
 
-    lyricsMat.colorNode = Fn(() => {
+    // Flame shader — the text itself is the fuel; noise erodes it from the top
+    // creating a burning/flickering effect. No offset texture samples = no ghosts.
+    const flameShader = Fn(() => {
       const mainUv = uv().toVar();
-
-      // Sample the text mask — white text on transparent
       const textMask = lyricsTex.sample(mainUv).a;
 
-      // Expand the mask upward for flame rise area
-      const flameUv = vec2(mainUv.x, mainUv.y.add(0.15));
-      const textBelow = lyricsTex.sample(flameUv).a;
-      const fuelMask = textMask.max(textBelow.mul(0.6));
-
-      // Value noise displaced by time — flames rise upward
+      // Two octaves of noise scrolling upward
       const noise = valueNoise(
-        vec2(mainUv.x.mul(4), mainUv.y.mul(3).sub(time.mul(1.5))),
+        vec2(mainUv.x.mul(6), mainUv.y.mul(5).sub(time.mul(2.5))),
       );
       const noise2 = valueNoise(
-        vec2(mainUv.x.mul(8).add(0.5), mainUv.y.mul(6).sub(time.mul(2.5))),
+        vec2(mainUv.x.mul(12).add(3.7), mainUv.y.mul(10).sub(time.mul(4))),
       );
-      const combinedNoise = noise.mul(0.7).add(noise2.mul(0.3));
+      const flicker = noise.mul(0.6).add(noise2.mul(0.4));
 
-      // Shape: text mask eroded by noise, stronger at top (flames taper)
-      const taper = smoothstep(float(0.1), float(0.7), mainUv.y);
-      const flameShape = fuelMask.sub(combinedNoise.mul(taper).mul(0.8)).max(0);
+      // Noise modulates intensity across the text — creates fire color variation
+      // Bottom of text stays bright (core), top gets eaten by noise (tips)
+      const vertFade = smoothstep(float(0.25), float(0.7), mainUv.y);
+      const intensity = textMask.mul(
+        float(1).sub(flicker.mul(vertFade).mul(0.85)),
+      ).max(0);
 
-      // Fire gradient: dark core → purple → magenta → orange → white
-      const c1 = vec3(0.035, 0, 0.2); // deep purple core
-      const c2 = vec3(0.37, 0.12, 0.58); // purple
-      const c3 = vec3(0.88, 0.18, 0.59); // magenta
-      const c4 = vec3(1, 0.74, 0.5); // orange
-      const c5 = vec3(1, 0.94, 0.86); // near-white tips
+      // Fire gradient: DotG purple → magenta → orange → white
+      const c1 = vec3(0.05, 0, 0.15);
+      const c2 = vec3(0.4, 0.1, 0.6);
+      const c3 = vec3(0.9, 0.2, 0.6);
+      const c4 = vec3(1, 0.75, 0.5);
+      const c5 = vec3(1, 0.95, 0.9);
 
-      const t1 = smoothstep(float(0), float(0.2), flameShape);
-      const t2 = smoothstep(float(0.2), float(0.4), flameShape);
-      const t3 = smoothstep(float(0.4), float(0.6), flameShape);
-      const t4 = smoothstep(float(0.6), float(0.85), flameShape);
+      const t1 = smoothstep(float(0), float(0.15), intensity);
+      const t2 = smoothstep(float(0.15), float(0.35), intensity);
+      const t3 = smoothstep(float(0.35), float(0.55), intensity);
+      const t4 = smoothstep(float(0.55), float(0.8), intensity);
       const fireColor = mix(
         mix(mix(mix(c1, c2, t1), c3, t2), c4, t3),
         c5,
         t4,
       );
 
-      // Alpha: flame shape with smooth edges
-      const alpha = smoothstep(float(0), float(0.05), flameShape);
+      // Alpha from intensity — soft edges
+      const alpha = smoothstep(float(0), float(0.06), intensity);
 
       return vec4(fireColor, alpha);
+    });
+
+    const flameResult = flameShader();
+    lyricsMat.colorNode = vec3(flameResult.x, flameResult.y, flameResult.z);
+    lyricsMat.opacityNode = flameResult.w.mul(this.lyricsOpacityU);
+
+    // Vertex warp — candle-like wavering
+    lyricsMat.positionNode = Fn(() => {
+      const pos = positionLocal.toVar();
+      const u = uv();
+      // Slow, organic sway — stronger toward the top (flames waver more at tips)
+      const heightFactor = smoothstep(float(0.3), float(0.9), u.y);
+      const sway = valueNoise(
+        vec2(u.x.mul(2).add(time.mul(0.3)), time.mul(0.7)),
+      ).sub(0.5).mul(heightFactor).mul(0.3);
+      const sway2 = valueNoise(
+        vec2(u.y.mul(3).add(time.mul(0.5)), time.mul(1.1)),
+      ).sub(0.5).mul(heightFactor).mul(0.15);
+      pos.x.addAssign(sway);
+      pos.y.addAssign(sway2);
+      return pos;
     })();
 
-    this.lyricsMaterial = lyricsMat;
-
-    const lyricsGeo = new THREE.PlaneGeometry(8, 2);
+    const lyricsGeo = new THREE.PlaneGeometry(6, 6, 32, 32);
     this.lyricsMesh = new THREE.Mesh(lyricsGeo, lyricsMat);
     this.scene.add(this.lyricsMesh);
 
@@ -340,9 +358,21 @@ export class TerrainScene {
     });
 
     // Compute d — same value drives both height and color
+    // For tunnel (type=2), unwrap cylinder: angle around → x, y axis → y
     const computeD = Fn(([position]: [any]) => {
-      const mx = sabs(position.x).add(this.offset.x).add(0.75);
-      const my = sabs(position.y).add(this.offset.y).add(0.75);
+      // Tunnel: unwrap cylinder surface into flat coords
+      // position.xz are on a circle (radius ~4), position.y is along axis
+      const angle = atan(positionLocal.x, positionLocal.z); // -π to π
+      const tunnelX = angle.mul(4); // scale to ~circumference
+      const tunnelY = positionLocal.y;
+
+      // Pick coordinates based on geometry type
+      const isTunnel = this.uGeometryType.greaterThanEqual(1.5);
+      const px = select(isTunnel, tunnelX, position.x);
+      const py = select(isTunnel, tunnelY, position.y);
+
+      const mx = sabs(px).add(this.offset.x).add(0.75);
+      const my = sabs(py).add(this.offset.y).add(0.75);
       const r = length(vec2(mx, my));
       const theta = atan(mx, my);
       const d = wave(r.mul(this.waveScale).add(time.mul(this.waveSpeed)));
@@ -406,8 +436,8 @@ export class TerrainScene {
       return this.palA.add(this.palB.mul(cosVec));
     });
 
-    // Color node — cosine palette driven by d
-    material.colorNode = Fn(() => {
+    // Palette color — shared between colorNode and emissiveNode
+    const paletteColor = Fn(() => {
       const finalColor = cosinePalette(vD).toVar();
 
       // Very gentle slope shading
@@ -420,7 +450,18 @@ export class TerrainScene {
       finalColor.assign(mix(finalColor, cosinePalette(float(1)), glowMix));
 
       return finalColor;
-    })();
+    });
+
+    material.colorNode = paletteColor();
+
+    // Emissive — blends in based on geometry type (tunnel needs full self-illumination)
+    // Plane/sphere get partial emissive for vibrancy, tunnel gets full
+    const emissiveStrength = select(
+      this.uGeometryType.greaterThanEqual(1.5),
+      float(0.8), // tunnel: mostly emissive
+      float(0.15), // plane/sphere: subtle glow
+    );
+    material.emissiveNode = paletteColor().mul(emissiveStrength);
 
     // Build initial geometry
     this.terrainMesh = new THREE.Mesh(
@@ -443,7 +484,7 @@ export class TerrainScene {
       }
       case 2: {
         // Tunnel — inverted cylinder, camera inside
-        geometry = new THREE.CylinderGeometry(4, 4, 20, 256, 256, true);
+        geometry = new THREE.CylinderGeometry(4, 4, 100, 256, 256, true);
         geometry.scale(-1, 1, 1); // flip normals inward
         break;
       }
@@ -463,6 +504,7 @@ export class TerrainScene {
     const t = Math.round(type);
     if (t === this._geometryType || !this.terrainMesh) return;
     this._geometryType = t;
+    this.uGeometryType.value = t;
     this.terrainMesh.geometry.dispose();
     this.terrainMesh.geometry = this.createGeometry(t);
   }
@@ -471,7 +513,7 @@ export class TerrainScene {
     return this._geometryType;
   }
 
-  /** Update the in-scene lyric text */
+  /** Update the in-scene lyric text — drawn along a tight inward spiral */
   setLyric(text: string, visible: boolean) {
     this.lyricsOpacity.target = visible ? 1 : 0;
 
@@ -482,11 +524,52 @@ export class TerrainScene {
     ctx.clearRect(0, 0, w, h);
     if (!text) return;
 
-    ctx.font = "300 64px 'Fraunces', serif";
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillStyle = "#e0d8f0";
-    ctx.fillText(text, w / 2, h / 2, w - 40);
+    const cx = w / 2;
+    const cy = h / 2;
+
+    // Spiral params — Archimedean: r = startR + growth * θ
+    const startR = 16; // tight center
+    const growth = 7; // px per radian — tight wraps
+    const maxR = Math.min(w, h) / 2 - 20; // stay inside canvas
+    const startAngle = 0;
+
+    const chars = [...text];
+
+    // Walk the spiral, placing chars with shrinking font toward center
+    let theta = startAngle;
+    for (let i = 0; i < chars.length; i++) {
+      const r = startR + growth * (theta - startAngle);
+      if (r > maxR) break; // stop when we'd go off canvas
+
+      // Font size scales with radius — small at center, larger outward
+      const fontSize = Math.max(12, Math.min(36, r * 0.18));
+      ctx.font = `300 ${fontSize}px 'Fraunces', serif`;
+      ctx.fillStyle = "#e0d8f0";
+      ctx.textBaseline = "middle";
+
+      const charW = ctx.measureText(chars[i]!).width;
+      const spacing = charW + fontSize * 0.08; // slight extra breathing room
+
+      // Advance by half char
+      const dTheta = spacing / Math.max(r, 1);
+      theta += dTheta / 2;
+
+      const rMid = startR + growth * (theta - startAngle);
+      const x = cx + rMid * Math.cos(theta);
+      const y = cy + rMid * Math.sin(theta);
+
+      // Tangent angle
+      const tangent = theta + Math.PI / 2;
+
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(tangent);
+      ctx.textAlign = "center";
+      ctx.fillText(chars[i]!, 0, 0);
+      ctx.restore();
+
+      theta += dTheta / 2;
+    }
 
     this.lyricsTexture.needsUpdate = true;
   }
@@ -510,13 +593,17 @@ export class TerrainScene {
 
     // Camera positioning per geometry type
     if (this._geometryType === 2) {
-      // Tunnel — inside, looking down the axis
+      // Tunnel — inside, looking down the axis with narrower FOV
+      this.camera.fov = 70;
       this.camera.position.set(0, 0, 0.001);
       this.camera.lookAt(0, -10, 0);
+      this.camera.updateProjectionMatrix();
     } else {
       // Plane & Sphere — top-down
+      this.camera.fov = 50;
       this.camera.position.set(0, this.cameraHeight, 0.001);
       this.camera.lookAt(0, 0, 0);
+      this.camera.updateProjectionMatrix();
     }
 
     // Update material params
@@ -529,18 +616,21 @@ export class TerrainScene {
     const lo = this.lyricsOpacity;
     lo.current += (lo.target - lo.current) * 0.08;
     this.lyricsMesh.visible = lo.current > 0.01;
-    if (this.lyricsMaterial) {
-      this.lyricsMaterial.opacity = lo.current;
-    }
+    this.lyricsOpacityU.value = lo.current;
 
     if (this._geometryType === 2) {
-      // Tunnel — lyrics float in center, facing down the axis
-      this.lyricsMesh.position.set(0, -5, 0);
-      this.lyricsMesh.rotation.set(-Math.PI / 2, 0, 0);
+      // Tunnel — lyrics inside, smaller than tunnel radius (~4),
+      // close to camera, rendered on top
+      this.lyricsMesh.position.set(0, -2, 0);
+      this.lyricsMesh.rotation.set(Math.PI / 2, 0, 0);
+      this.lyricsMesh.scale.setScalar(0.4);
+      this.lyricsMesh.renderOrder = 10;
     } else {
       // Plane/Sphere — lyrics hover just above, facing camera
       this.lyricsMesh.position.set(0, this.cameraHeight * 0.6, 0);
       this.lyricsMesh.rotation.set(-Math.PI / 2, 0, 0);
+      this.lyricsMesh.scale.setScalar(1);
+      this.lyricsMesh.renderOrder = 0;
     }
 
     this.postProcessing!.render();
