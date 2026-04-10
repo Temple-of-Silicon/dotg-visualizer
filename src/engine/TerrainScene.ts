@@ -10,7 +10,9 @@ import {
   positionLocal,
   screenSize,
   screenUV,
+  texture,
   time,
+  uv,
   Fn,
   pass,
   select,
@@ -134,12 +136,79 @@ export class TerrainScene {
     this.lyricsTexture = new THREE.CanvasTexture(this.lyricsCanvas);
     this.lyricsTexture.minFilter = THREE.LinearFilter;
 
+    // Flame text shader — uses lyrics canvas as shape mask
+    const lyricsTex = texture(this.lyricsTexture);
     const lyricsMat = new THREE.MeshBasicNodeMaterial({
       transparent: true,
       depthWrite: false,
       side: THREE.DoubleSide,
     });
-    lyricsMat.map = this.lyricsTexture;
+
+    // Simple hash-based noise for flames (no external noise imports needed)
+    const hash21 = Fn(([p]: [any]) => {
+      const d = dot(p, vec2(127.1, 311.7));
+      return d.sin().mul(43758.5453).fract();
+    });
+
+    const valueNoise = Fn(([p]: [any]) => {
+      const i = vec2(p.x.floor(), p.y.floor());
+      const f = vec2(p.x.fract(), p.y.fract());
+      // Smooth interpolation
+      const u = f.mul(f).mul(float(3).sub(f.mul(2)));
+      const a = hash21(i);
+      const b = hash21(i.add(vec2(1, 0)));
+      const c = hash21(i.add(vec2(0, 1)));
+      const d = hash21(i.add(vec2(1, 1)));
+      return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+    });
+
+    lyricsMat.colorNode = Fn(() => {
+      const mainUv = uv().toVar();
+
+      // Sample the text mask — white text on transparent
+      const textMask = lyricsTex.sample(mainUv).a;
+
+      // Expand the mask upward for flame rise area
+      const flameUv = vec2(mainUv.x, mainUv.y.add(0.15));
+      const textBelow = lyricsTex.sample(flameUv).a;
+      const fuelMask = textMask.max(textBelow.mul(0.6));
+
+      // Value noise displaced by time — flames rise upward
+      const noise = valueNoise(
+        vec2(mainUv.x.mul(4), mainUv.y.mul(3).sub(time.mul(1.5))),
+      );
+      const noise2 = valueNoise(
+        vec2(mainUv.x.mul(8).add(0.5), mainUv.y.mul(6).sub(time.mul(2.5))),
+      );
+      const combinedNoise = noise.mul(0.7).add(noise2.mul(0.3));
+
+      // Shape: text mask eroded by noise, stronger at top (flames taper)
+      const taper = smoothstep(float(0.1), float(0.7), mainUv.y);
+      const flameShape = fuelMask.sub(combinedNoise.mul(taper).mul(0.8)).max(0);
+
+      // Fire gradient: dark core → purple → magenta → orange → white
+      const c1 = vec3(0.035, 0, 0.2); // deep purple core
+      const c2 = vec3(0.37, 0.12, 0.58); // purple
+      const c3 = vec3(0.88, 0.18, 0.59); // magenta
+      const c4 = vec3(1, 0.74, 0.5); // orange
+      const c5 = vec3(1, 0.94, 0.86); // near-white tips
+
+      const t1 = smoothstep(float(0), float(0.2), flameShape);
+      const t2 = smoothstep(float(0.2), float(0.4), flameShape);
+      const t3 = smoothstep(float(0.4), float(0.6), flameShape);
+      const t4 = smoothstep(float(0.6), float(0.85), flameShape);
+      const fireColor = mix(
+        mix(mix(mix(c1, c2, t1), c3, t2), c4, t3),
+        c5,
+        t4,
+      );
+
+      // Alpha: flame shape with smooth edges
+      const alpha = smoothstep(float(0), float(0.05), flameShape);
+
+      return vec4(fireColor, alpha);
+    })();
+
     this.lyricsMaterial = lyricsMat;
 
     const lyricsGeo = new THREE.PlaneGeometry(8, 2);
