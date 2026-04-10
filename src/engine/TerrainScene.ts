@@ -1,4 +1,5 @@
 import * as THREE from "three/webgpu";
+import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import {
   atan,
   cross,
@@ -94,6 +95,8 @@ export class TerrainScene {
   crtVignette = uniform(0.4); // edge darkening exponent
 
   private postProcessing: THREE.PostProcessing | null = null;
+  private orbitControls: OrbitControls | null = null;
+  private orbitEnabled = false;
 
   constructor(container: HTMLElement) {
     this.clock = new THREE.Clock();
@@ -322,6 +325,21 @@ export class TerrainScene {
 
     this.postProcessing.outputNode = crtEffect.add(bloomPass);
 
+    // Orbit controls (debug) — press 'o' to toggle
+    this.orbitControls = new OrbitControls(
+      this.camera,
+      this.renderer.domElement,
+    );
+    this.orbitControls.enabled = false;
+    this.orbitControls.enableDamping = true;
+    window.addEventListener("keydown", (e) => {
+      if (e.key === "o" || e.key === "O") {
+        this.orbitEnabled = !this.orbitEnabled;
+        this.orbitControls!.enabled = this.orbitEnabled;
+        console.log(`OrbitControls: ${this.orbitEnabled ? "ON" : "OFF"}`);
+      }
+    });
+
     // Resize handler
     const onResize = () => {
       this.camera.aspect = container.clientWidth / container.clientHeight;
@@ -358,18 +376,33 @@ export class TerrainScene {
     });
 
     // Compute d — same value drives both height and color
-    // For tunnel (type=2), unwrap cylinder: angle around → x, y axis → y
+    // Each geometry type maps surface coords differently:
+    //   plane:  positionLocal.xz (flat)
+    //   sphere: spherical coords (theta, phi) for uniform coverage
+    //   tunnel: unwrapped cylinder (angle, y)
     const computeD = Fn(([position]: [any]) => {
-      // Tunnel: unwrap cylinder surface into flat coords
-      // position.xz are on a circle (radius ~4), position.y is along axis
-      const angle = atan(positionLocal.x, positionLocal.z); // -π to π
-      const tunnelX = angle.mul(4); // scale to ~circumference
+      const isSphere = this.uGeometryType.greaterThanEqual(0.5).and(
+        this.uGeometryType.lessThan(1.5),
+      );
+      const isTunnel = this.uGeometryType.greaterThanEqual(1.5);
+
+      // Sphere: use spherical coords (theta, phi) scaled to ~radius
+      const sphereTheta = atan(positionLocal.x, positionLocal.z); // azimuth
+      const sphereR = length(vec3(positionLocal.x, positionLocal.y, positionLocal.z));
+      const spherePhi = sphereR.max(0.001).reciprocal().mul(positionLocal.y).acos(); // polar
+      const sphereX = sphereTheta.mul(2); // scale for pattern density
+      const sphereY = spherePhi.mul(2);
+
+      // Tunnel: unwrap cylinder
+      const tunnelAngle = atan(positionLocal.x, positionLocal.z);
+      const tunnelX = tunnelAngle.mul(4);
       const tunnelY = positionLocal.y;
 
       // Pick coordinates based on geometry type
-      const isTunnel = this.uGeometryType.greaterThanEqual(1.5);
-      const px = select(isTunnel, tunnelX, position.x);
-      const py = select(isTunnel, tunnelY, position.y);
+      let px = select(isTunnel, tunnelX, position.x);
+      px = select(isSphere, sphereX, px);
+      let py = select(isTunnel, tunnelY, position.y);
+      py = select(isSphere, sphereY, py);
 
       const mx = sabs(px).add(this.offset.x).add(0.75);
       const my = sabs(py).add(this.offset.y).add(0.75);
@@ -591,19 +624,22 @@ export class TerrainScene {
     this.offset.value.x = t * this.scrollSpeedX;
     this.offset.value.y = t * this.scrollSpeedY;
 
-    // Camera positioning per geometry type
-    if (this._geometryType === 2) {
-      // Tunnel — inside, looking down the axis with narrower FOV
-      this.camera.fov = 70;
-      this.camera.position.set(0, 0, 0.001);
-      this.camera.lookAt(0, -10, 0);
-      this.camera.updateProjectionMatrix();
-    } else {
-      // Plane & Sphere — top-down
-      this.camera.fov = 50;
-      this.camera.position.set(0, this.cameraHeight, 0.001);
-      this.camera.lookAt(0, 0, 0);
-      this.camera.updateProjectionMatrix();
+    // Camera positioning per geometry type (skip when orbit controls active)
+    if (!this.orbitEnabled) {
+      if (this._geometryType === 2) {
+        this.camera.fov = 70;
+        this.camera.position.set(0, 0, 0.001);
+        this.camera.lookAt(0, -10, 0);
+        this.camera.updateProjectionMatrix();
+      } else {
+        this.camera.fov = 50;
+        this.camera.position.set(0, this.cameraHeight, 0.001);
+        this.camera.lookAt(0, 0, 0);
+        this.camera.updateProjectionMatrix();
+      }
+    }
+    if (this.orbitControls?.enabled) {
+      this.orbitControls.update();
     }
 
     // Update material params
