@@ -1,90 +1,64 @@
-import { useState, useEffect, useCallback } from 'react';
-import type { Lyric } from '../scenes/types';
+import { useState, useEffect, useCallback, type RefObject } from "react";
+import type { Lyric } from "../scenes/types";
+import type { TerrainScene } from "../engine/TerrainScene";
 
 interface LyricsOverlayProps {
   lyrics: Lyric[];
+  terrainRef: RefObject<TerrainScene | null>;
 }
 
-export function LyricsOverlay({ lyrics }: LyricsOverlayProps) {
+export function LyricsOverlay({ lyrics, terrainRef }: LyricsOverlayProps) {
   const [index, setIndex] = useState(0);
-  const [visible, setVisible] = useState(true);
 
-  // Auto-cycle lyrics
+  // Reset on lyrics change
   useEffect(() => {
     if (lyrics.length === 0) return;
     setIndex(0);
-    setVisible(true);
   }, [lyrics]);
 
+  // Cycle lyrics — push text into the 3D scene
   useEffect(() => {
     if (lyrics.length === 0) return;
     const lyric = lyrics[index % lyrics.length]!;
+    const t = terrainRef.current;
 
-    // Fade in, hold, fade out, advance
-    setVisible(true);
+    // Show
+    t?.setLyric(lyric.text, true);
+
+    // Fade out after hold
     const holdTimer = setTimeout(() => {
-      setVisible(false);
+      t?.setLyric(lyric.text, false);
     }, lyric.durationMs);
 
-    const advanceTimer = setTimeout(() => {
-      setIndex((i) => (i + 1) % lyrics.length);
-    }, lyric.durationMs + 600); // 300ms fade out + 300ms pause
+    // Advance to next
+    const advanceTimer = setTimeout(
+      () => {
+        setIndex((i) => (i + 1) % lyrics.length);
+      },
+      lyric.durationMs + 600,
+    );
 
     return () => {
       clearTimeout(holdTimer);
       clearTimeout(advanceTimer);
     };
-  }, [index, lyrics]);
+  }, [index, lyrics, terrainRef]);
 
   // Arrow key navigation
   const navigate = useCallback(
     (e: KeyboardEvent) => {
-      if (e.key === 'ArrowRight') setIndex((i) => (i + 1) % lyrics.length);
-      if (e.key === 'ArrowLeft') setIndex((i) => (i - 1 + lyrics.length) % lyrics.length);
+      if (e.key === "ArrowRight") setIndex((i) => (i + 1) % lyrics.length);
+      if (e.key === "ArrowLeft")
+        setIndex((i) => (i - 1 + lyrics.length) % lyrics.length);
     },
     [lyrics.length],
   );
 
   useEffect(() => {
-    window.addEventListener('keydown', navigate);
-    return () => window.removeEventListener('keydown', navigate);
+    window.addEventListener("keydown", navigate);
+    return () => window.removeEventListener("keydown", navigate);
   }, [navigate]);
 
-  if (lyrics.length === 0) return null;
-
-  const lyric = lyrics[index % lyrics.length]!;
-
-  return (
-    <div
-      style={{
-        position: 'fixed',
-        bottom: '15%',
-        left: 0,
-        right: 0,
-        textAlign: 'center',
-        pointerEvents: 'none',
-        zIndex: 10,
-        opacity: visible ? 1 : 0,
-        transition: 'opacity 300ms ease',
-      }}
-    >
-      <span
-        style={{
-          fontFamily: "'Fraunces', serif",
-          fontVariationSettings: "'WONK' 1, 'SOFT' 100",
-          fontWeight: 300,
-          fontSize: 'clamp(2rem, 5vw, 4rem)',
-          color: '#e0d8f0',
-          textShadow:
-            '0 0 20px rgba(196, 120, 255, 0.6), ' +
-            '0 0 60px rgba(120, 182, 255, 0.3), ' +
-            '0 0 120px rgba(255, 120, 225, 0.15), ' +
-            '0 2px 4px rgba(0, 0, 0, 0.8)',
-          letterSpacing: '0.08em',
-        }}
-      >
-        {lyric.text}
-      </span>
-    </div>
-  );
+  // No DOM output — lyrics render inside the 3D scene
+  return null;
 }

@@ -50,8 +50,11 @@ function Visualizer() {
     },
     camera: {
       height: [15, 3, 40, 0.5],
-      scrollSpeedX: [0.15, 0, 1, 0.01],
-      scrollSpeedY: [0.08, 0, 1, 0.01],
+      scrollSpeedX: [0, 0, 1, 0.01],
+      scrollSpeedY: [0, 0, 1, 0.01],
+    },
+    geometry: {
+      type: [0, 0, 2, 1],
     },
     bloom: {
       strength: [0.4, 0, 3, 0.05],
@@ -69,8 +72,8 @@ function Visualizer() {
       subStrength: [8, 0, 20, 0.5],
       bassStrength: [5, 0, 20, 0.5],
       phaseAccum: [0.5, 0, 2, 0.05],
-      scrollXAccum: [0.3, 0, 2, 0.05],
-      scrollYAccum: [0.2, 0, 2, 0.05],
+      scrollXAccum: [0, 0, 2, 0.05],
+      scrollYAccum: [0, 0, 2, 0.05],
     },
   });
 
@@ -169,6 +172,9 @@ function Visualizer() {
       t.bloomThreshold.value = dial.bloom.threshold;
       t.bloomRadius.value = dial.bloom.radius;
 
+      // Geometry
+      t.geometryType = dial.geometry.type;
+
       // CRT
       t.crtIntensity.value = dial.crt.intensity;
       t.crtMaskSize.value = dial.crt.maskSize;
@@ -239,7 +245,7 @@ function Visualizer() {
         }}
       />
 
-      <LyricsOverlay lyrics={scene.lyrics} />
+      <LyricsOverlay lyrics={scene.lyrics} terrainRef={terrainRef} />
       <QrCorner subLevel={subLevel} />
       <ControlBar
         source={audio.source}

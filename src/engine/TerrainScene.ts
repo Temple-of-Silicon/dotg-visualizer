@@ -4,6 +4,7 @@ import {
   cross,
   dot,
   float,
+  normalLocal,
   transformNormalToView,
   luminance,
   positionLocal,
@@ -64,6 +65,18 @@ export class TerrainScene {
   metalness = 0.2;
   roughness = 0.5;
   private terrainMaterial: THREE.MeshStandardNodeMaterial | null = null;
+  private terrainMesh: THREE.Mesh | null = null;
+
+  // Geometry type: 0=plane, 1=sphere, 2=tunnel
+  private _geometryType = 0;
+
+  // In-scene lyrics
+  private lyricsCanvas: HTMLCanvasElement;
+  private lyricsCtx: CanvasRenderingContext2D;
+  private lyricsTexture: THREE.CanvasTexture;
+  private lyricsMesh: THREE.Mesh;
+  private lyricsOpacity = { current: 0, target: 0 };
+  private lyricsMaterial: THREE.MeshBasicNodeMaterial | null = null;
 
   // Bloom params (exposed for DialKit)
   bloomStrength = uniform(0.4);
@@ -112,6 +125,26 @@ export class TerrainScene {
 
     const ambientLight = new THREE.AmbientLight("#fff", 0.5);
     this.scene.add(ambientLight);
+
+    // Lyrics canvas — rendered as a textured plane in the scene
+    this.lyricsCanvas = document.createElement("canvas");
+    this.lyricsCanvas.width = 1024;
+    this.lyricsCanvas.height = 256;
+    this.lyricsCtx = this.lyricsCanvas.getContext("2d")!;
+    this.lyricsTexture = new THREE.CanvasTexture(this.lyricsCanvas);
+    this.lyricsTexture.minFilter = THREE.LinearFilter;
+
+    const lyricsMat = new THREE.MeshBasicNodeMaterial({
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    lyricsMat.map = this.lyricsTexture;
+    this.lyricsMaterial = lyricsMat;
+
+    const lyricsGeo = new THREE.PlaneGeometry(8, 2);
+    this.lyricsMesh = new THREE.Mesh(lyricsGeo, lyricsMat);
+    this.scene.add(this.lyricsMesh);
 
     // Build terrain
     this.buildTerrain();
@@ -253,21 +286,29 @@ export class TerrainScene {
       return wave(d).mul(this.strength).mul(0.1);
     });
 
-    // Position node — displace Y by elevation
+    // Position node — displace along surface normal by elevation
     material.positionNode = Fn(() => {
-      const neighbourA = positionLocal.xyz
-        .add(vec3(normalLookUpShift, 0.0, 0.0))
-        .toVar();
-      const neighbourB = positionLocal.xyz
-        .add(vec3(0.0, 0.0, normalLookUpShift.negate()))
-        .toVar();
+      const n = normalLocal.normalize();
+      const eps = normalLookUpShift;
+
+      // Tangent-space neighbours for finite-difference normals
+      // Use two perpendicular tangent directions on the surface
+      const tangentU = vec3(n.y, n.z.negate(), n.x).normalize().toVar();
+      const tangentV = cross(n, tangentU).normalize().toVar();
+
+      const neighbourA = positionLocal.xyz.add(tangentU.mul(eps)).toVar();
+      const neighbourB = positionLocal.xyz.add(tangentV.mul(eps)).toVar();
 
       const position = positionLocal.xyz.toVar();
       const elevation = terrainElevation(positionLocal.xz);
-      position.y.addAssign(elevation);
+      position.addAssign(n.mul(elevation));
 
-      neighbourA.y.addAssign(terrainElevation(neighbourA.xz));
-      neighbourB.y.addAssign(terrainElevation(neighbourB.xz));
+      neighbourA.addAssign(
+        normalLocal.normalize().mul(terrainElevation(neighbourA.xz)),
+      );
+      neighbourB.addAssign(
+        normalLocal.normalize().mul(terrainElevation(neighbourB.xz)),
+      );
 
       const toA = neighbourA.sub(position).normalize();
       const toB = neighbourB.sub(position).normalize();
@@ -312,16 +353,73 @@ export class TerrainScene {
       return finalColor;
     })();
 
-    // Geometry — high-res plane
-    const geometry = new THREE.PlaneGeometry(16, 9, 512, 288);
-    geometry.deleteAttribute("uv");
-    geometry.deleteAttribute("normal");
-    geometry.rotateX(-Math.PI * 0.5);
+    // Build initial geometry
+    this.terrainMesh = new THREE.Mesh(
+      this.createGeometry(this._geometryType),
+      material,
+    );
+    this.terrainMesh.receiveShadow = true;
+    this.terrainMesh.castShadow = true;
+    this.scene.add(this.terrainMesh);
+  }
 
-    const terrain = new THREE.Mesh(geometry, material);
-    terrain.receiveShadow = true;
-    terrain.castShadow = true;
-    this.scene.add(terrain);
+  private createGeometry(type: number): THREE.BufferGeometry {
+    let geometry: THREE.BufferGeometry;
+
+    switch (type) {
+      case 1: {
+        // Sphere — chladni patterns on a globe
+        geometry = new THREE.SphereGeometry(4, 256, 256);
+        break;
+      }
+      case 2: {
+        // Tunnel — inverted cylinder, camera inside
+        geometry = new THREE.CylinderGeometry(4, 4, 20, 256, 256, true);
+        geometry.scale(-1, 1, 1); // flip normals inward
+        break;
+      }
+      default: {
+        // Plane — classic chladni plate
+        geometry = new THREE.PlaneGeometry(16, 9, 512, 288);
+        geometry.rotateX(-Math.PI * 0.5);
+        break;
+      }
+    }
+
+    geometry.deleteAttribute("uv");
+    return geometry;
+  }
+
+  set geometryType(type: number) {
+    const t = Math.round(type);
+    if (t === this._geometryType || !this.terrainMesh) return;
+    this._geometryType = t;
+    this.terrainMesh.geometry.dispose();
+    this.terrainMesh.geometry = this.createGeometry(t);
+  }
+
+  get geometryType(): number {
+    return this._geometryType;
+  }
+
+  /** Update the in-scene lyric text */
+  setLyric(text: string, visible: boolean) {
+    this.lyricsOpacity.target = visible ? 1 : 0;
+
+    const ctx = this.lyricsCtx;
+    const w = this.lyricsCanvas.width;
+    const h = this.lyricsCanvas.height;
+
+    ctx.clearRect(0, 0, w, h);
+    if (!text) return;
+
+    ctx.font = "300 64px 'Fraunces', serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = "#e0d8f0";
+    ctx.fillText(text, w / 2, h / 2, w - 40);
+
+    this.lyricsTexture.needsUpdate = true;
   }
 
   /** Call each frame with current audio bands */
@@ -341,14 +439,39 @@ export class TerrainScene {
     this.offset.value.x = t * this.scrollSpeedX;
     this.offset.value.y = t * this.scrollSpeedY;
 
-    // Top-down chladni plate view
-    this.camera.position.set(0, this.cameraHeight, 0.001);
-    this.camera.lookAt(0, 0, 0);
+    // Camera positioning per geometry type
+    if (this._geometryType === 2) {
+      // Tunnel — inside, looking down the axis
+      this.camera.position.set(0, 0, 0.001);
+      this.camera.lookAt(0, -10, 0);
+    } else {
+      // Plane & Sphere — top-down
+      this.camera.position.set(0, this.cameraHeight, 0.001);
+      this.camera.lookAt(0, 0, 0);
+    }
 
     // Update material params
     if (this.terrainMaterial) {
       this.terrainMaterial.metalness = this.metalness;
       this.terrainMaterial.roughness = this.roughness;
+    }
+
+    // Lyrics — smooth opacity fade, position facing camera
+    const lo = this.lyricsOpacity;
+    lo.current += (lo.target - lo.current) * 0.08;
+    this.lyricsMesh.visible = lo.current > 0.01;
+    if (this.lyricsMaterial) {
+      this.lyricsMaterial.opacity = lo.current;
+    }
+
+    if (this._geometryType === 2) {
+      // Tunnel — lyrics float in center, facing down the axis
+      this.lyricsMesh.position.set(0, -5, 0);
+      this.lyricsMesh.rotation.set(-Math.PI / 2, 0, 0);
+    } else {
+      // Plane/Sphere — lyrics hover just above, facing camera
+      this.lyricsMesh.position.set(0, this.cameraHeight * 0.6, 0);
+      this.lyricsMesh.rotation.set(-Math.PI / 2, 0, 0);
     }
 
     this.postProcessing!.render();
